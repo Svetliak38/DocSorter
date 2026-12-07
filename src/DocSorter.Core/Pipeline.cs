@@ -498,16 +498,14 @@ public sealed class Pipeline
                     return result;
                 }
 
-                var fileTimes = allPages
-                    .Select(p => p.SourcePath)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(path => path,
-                        path => File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue,
-                        StringComparer.OrdinalIgnoreCase);
+                // «Один PDF» — все прочитанные страницы, включая пустые и короткие обороты,
+                // в исходном порядке: файл за файлом, внутри файла — по номеру страницы.
+                var sourceOrder = pdfs
+                    .Select((path, order) => (path, order))
+                    .ToDictionary(item => item.path, item => item.order, StringComparer.OrdinalIgnoreCase);
 
                 var ordered = allPages
-                    .Where(p => p.Type != "blank")
-                    .OrderBy(p => fileTimes.GetValueOrDefault(p.SourcePath, DateTime.MinValue))
+                    .OrderBy(p => sourceOrder.TryGetValue(p.SourcePath, out var order) ? order : int.MaxValue)
                     .ThenBy(p => p.Index)
                     .ToList();
 
@@ -529,14 +527,16 @@ public sealed class Pipeline
                     var target = NameBuilder.UniquePath(outputDir, fileName);
                     var mergedLostText = PdfMerger.Merge(new[] { single }, target);
 
-                    result.Items.Add(new ResultItem
+                    var mergedItem = new ResultItem
                     {
                         Group = mergedGroup,
                         FileName = Path.GetFileName(target),
                         Status = ItemStatus.Ok,
                         OutputPath = target,
-                        Note = mergedLostText.Count > 0 ? $"страниц: {ordered.Count}; текстовый слой не сохранён: {mergedLostText.Count} стр." : $"страниц: {ordered.Count}",
-                    });
+                        Note = $"страниц: {ordered.Count}",
+                    };
+                    NoteLostText(mergedItem, mergedLostText);
+                    result.Items.Add(mergedItem);
                 }
 
                 if (!options.DryRun)

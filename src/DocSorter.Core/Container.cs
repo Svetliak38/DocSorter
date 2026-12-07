@@ -68,9 +68,6 @@ public static class ContainerValidator
     /// </summary>
     public static string Find(string text, string sourcePath)
     {
-        var stem = Path.GetFileNameWithoutExtension(sourcePath).ToUpperInvariant();
-        if (Regex.IsMatch(stem, "^[A-Z]{4}[0-9]{7}$") && IsValid(stem)) return stem;
-
         var normalized = Normalize(text ?? "");
         var candidates = Candidates(normalized);
 
@@ -88,6 +85,11 @@ public static class ContainerValidator
             var fixedCode = Fix(item.Code);
             if (fixedCode != null) return fixedCode;
         }
+
+        // Имя файла — только если в тексте контейнера нет: иначе имя подменяло бы
+        // настоящий контейнер документа и уводило файл чужому собственнику.
+        var stem = Path.GetFileNameWithoutExtension(sourcePath).ToUpperInvariant();
+        if (Regex.IsMatch(stem, "^[A-Z]{4}[0-9]{7}$") && IsValid(stem)) return stem;
 
         return "";
     }
