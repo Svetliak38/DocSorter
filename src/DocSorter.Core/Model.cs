@@ -55,6 +55,9 @@ public sealed class DocumentGroup
 {
     public required string Key { get; init; }
     public List<DocumentItem> Docs { get; } = new();
+
+    /// <summary>Почему комплект нельзя собрать автоматически (несколько кандидатов).</summary>
+    public string? Ambiguous { get; set; }
 }
 
 public enum ItemStatus

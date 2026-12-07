@@ -181,6 +181,14 @@ public sealed class Pipeline
             {
                 var item = new ResultItem { Group = group, FileName = NameBuilder.Build(group, rules) };
                 ApplyStatus(item, rules);
+
+                // Несколько кандидатов на один ИНН: автоматически не склеиваем.
+                if (group.Ambiguous != null)
+                {
+                    item.Status = ItemStatus.Review;
+                    item.Note = group.Ambiguous;
+                }
+
                 items.Add(item);
             }
 

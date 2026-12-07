@@ -145,26 +145,49 @@ public static class GroupBuilder
         var paired = documents.Where(d => pairs.Contains(d.Type)).ToList();
         var others = documents.Where(d => !pairs.Contains(d.Type)).ToList();
 
-        foreach (var document in paired.Where(d => d.Field("inn").Length > 0))
+        foreach (var innGroup in paired
+                     .Where(d => d.Field("inn").Length > 0)
+                     .GroupBy(d => d.Field("inn")))
         {
-            // ИНН сам по себе — не сделка: у одного контрагента за период бывает
-            // несколько комплектов. Различаем датой, при её отсутствии — номером.
-            var inn = document.Field("inn");
-            var date = document.Field("date");
-            var number = document.Field("number");
-            // Дата различает сделки; без даты остаётся прежний ключ по ИНН,
-            // иначе акт и счёт-фактура одной сделки с разными номерами не сойдутся.
-            var key = date.Length > 0 ? "inn:" + inn + ":" + date : "inn:" + inn;
-            var group = groups.FirstOrDefault(g => g.Key == key);
-            if (group == null)
+            var docs = innGroup.ToList();
+            var remaining = new List<DocumentItem>(docs);
+
+            // 1) Общий реквизит сделки (договор/контракт) — надёжный признак связи.
+            foreach (var bucket in docs
+                         .Where(d => d.Field("contract").Length > 0)
+                         .GroupBy(d => d.Field("contract")))
             {
-                group = new DocumentGroup { Key = key };
-                groups.Add(group);
+                var items = bucket.ToList();
+                if (items.Count(d => d.Type == "act") != 1) continue;
+                if (items.Count(d => d.Type == "invoice") != 1) continue;
+
+                var deal = new DocumentGroup { Key = $"inn:{innGroup.Key}:deal:{bucket.Key}" };
+                deal.Docs.AddRange(items);
+                groups.Add(deal);
+                foreach (var document in items) remaining.Remove(document);
             }
 
-            group.Docs.Add(document);
-        }
+            // 2) Единственное однозначное соответствие: один акт и один счёт на ИНН.
+            if (remaining.Count == 2 &&
+                remaining.Count(d => d.Type == "act") == 1 &&
+                remaining.Count(d => d.Type == "invoice") == 1)
+            {
+                var pair = new DocumentGroup { Key = $"inn:{innGroup.Key}" };
+                pair.Docs.AddRange(remaining);
+                groups.Add(pair);
+                continue;
+            }
 
+            // 3) Кандидатов несколько — не склеиваем: каждый документ на проверку.
+            foreach (var document in remaining)
+            {
+                var single = new DocumentGroup { Key = $"{document.Type}:{document.DocId}" };
+                single.Docs.Add(document);
+                if (docs.Count > 1)
+                    single.Ambiguous = $"несколько кандидатов по ИНН {innGroup.Key} — нужен общий реквизит сделки";
+                groups.Add(single);
+            }
+        }
         foreach (var document in paired.Where(d => d.Field("inn").Length == 0))
         {
             var surname = Surname(document);

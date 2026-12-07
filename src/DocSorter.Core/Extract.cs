@@ -138,6 +138,7 @@ public static class FieldExtractor
         document.Fields["container"] = ContainerValidator.Find(text,
             document.Pages.Count > 0 ? document.Pages[0].SourcePath : "");
         document.Fields["title"] = typeRule?.Title ?? document.Type;
+        document.Fields["contract"] = FindContract(text);
 
         document.Issues.Clear();
         if (document.Type == "unknown") document.Issues.Add("тип документа не определён");
@@ -258,6 +259,15 @@ public static class FieldExtractor
     private static string Clamp(string digits, string docType) =>
         MaxNumberLength.TryGetValue(docType, out var limit) && digits.Length > limit
             ? digits[..limit] : digits;
+
+    /// <summary>Общий реквизит сделки: номер договора/контракта, если он есть в тексте.</summary>
+    public static string FindContract(string text)
+    {
+        var match = Regex.Match(text,
+            @"(?:договор|контракт)[^\n]{0,60}?№\s*([A-Za-zА-Яа-я0-9][A-Za-zА-Яа-я0-9\-\/]{0,19})",
+            RegexOptions.IgnoreCase);
+        return match.Success ? match.Groups[1].Value.Trim(' ', '.', ',', '-', '/') : "";
+    }
 
     public static string FindDate(string text, string docType, DocTypeRule? rule)
     {
