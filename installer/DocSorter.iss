@@ -5,7 +5,7 @@
 #define MyAppExeName "DocSorter.exe"
 
 [Setup]
-AppId={{7C4B5E1A-9D2F-4B7A-9C31-DocSorter031}}
+AppId={{7C4B5E1A-9D2F-4B7A-9C31-5E0D0C0A0310}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion} beta
