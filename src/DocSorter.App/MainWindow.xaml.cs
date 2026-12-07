@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Data;
 using DocSorter.Core;
 using Microsoft.Win32;
 
@@ -17,6 +19,7 @@ public partial class MainWindow : Window
         System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
 
     private readonly ObservableCollection<ResultRow> _rows = new();
+    private readonly ICollectionView _resultsView;
     private CancellationTokenSource? _cancellation;
     private PipelineResult? _result;
     private readonly string _settingsPath;
@@ -27,7 +30,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        ResultsGrid.ItemsSource = _rows;
+        _resultsView = CollectionViewSource.GetDefaultView(_rows);
+        ResultsGrid.ItemsSource = _resultsView;
 
         _settingsPath = Path.Combine(AppContext.BaseDirectory, "settings.json");
         _fallbackSettingsPath = string.IsNullOrWhiteSpace(
@@ -208,6 +212,7 @@ public partial class MainWindow : Window
 
             UpdateComboTexts();
             UpdateTitle();
+            UpdateResultCounts();
         }
     }
 
@@ -446,7 +451,7 @@ public partial class MainWindow : Window
         }
 
         SaveSettings();
-        _rows.Clear();
+        ResetResults();
         LogBox.Clear();
         _result = null;
         OpenFolderButton.IsEnabled = false;
@@ -556,18 +561,18 @@ public partial class MainWindow : Window
                 Customer = document.Field("customer"),
                 Number = document.Field("number"),
                 Date = document.Field("date"),
+                ItemStatus = item.Status,
                 Status = Localization.T(StatusLabel(item.Status)),
                 Note = item.Note,
             });
         }
+        UpdateResultCounts();
 
         var elapsed = TimeSpan.FromSeconds(result.ElapsedSeconds);
         var savedMinutes = result.Items.Count * 3; // грубая оценка: 3 минуты ручной работы на документ
 
         StatusText.Text =
             $"Готово за {FormatTime(elapsed)} · " +
-            $"документов {result.Items.Count}, готово {result.Count(ItemStatus.Ok)}, " +
-            $"проверить {result.Count(ItemStatus.Review)}, неполные {result.Count(ItemStatus.Incomplete)} · " +
             $"сэкономлено ≈ {FormatTime(TimeSpan.FromMinutes(savedMinutes))}";
 
         Log($"Файлов: {result.FilesTotal}, страниц: {result.PagesTotal}, документов: {result.Items.Count}");
@@ -584,6 +589,28 @@ public partial class MainWindow : Window
         if (value.TotalHours >= 1) return $"{(int)value.TotalHours} ч {value.Minutes} мин";
         if (value.TotalMinutes >= 1) return $"{value.Minutes} мин {value.Seconds} с";
         return $"{value.Seconds} с";
+    }
+
+    private void UpdateResultCounts()
+    {
+        var reviewCount = _rows.Count(row => row.RequiresReview);
+        ResultCountsText.Text = string.Format(Localization.T("Всего {0} · На проверку {1}"),
+            _rows.Count, reviewCount);
+        ReviewOnlyBox.IsEnabled = reviewCount > 0;
+    }
+
+    private void ReviewFilter_Changed(object sender, RoutedEventArgs e)
+    {
+        _resultsView.Filter = ReviewOnlyBox.IsChecked == true
+            ? item => item is ResultRow { RequiresReview: true }
+            : null;
+    }
+
+    private void ResetResults()
+    {
+        _rows.Clear();
+        ReviewOnlyBox.IsChecked = false;
+        UpdateResultCounts();
     }
 
     private static string StatusLabel(ItemStatus status) => status switch
@@ -604,7 +631,7 @@ public partial class MainWindow : Window
     private void Clear_Click(object sender, RoutedEventArgs e)
     {
         LogBox.Clear();
-        ResultsGrid.ItemsSource = null;
+        ResetResults();
         _result = null;
         OpenFolderButton.IsEnabled = false;
         OpenRegistryButton.IsEnabled = false;
@@ -692,5 +719,7 @@ public sealed class ResultRow
     public string Number { get; init; } = "";
     public string Date { get; init; } = "";
     public string Status { get; init; } = "";
+    public ItemStatus ItemStatus { get; init; }
+    public bool RequiresReview => ItemStatus is ItemStatus.Review or ItemStatus.Incomplete or ItemStatus.Error;
     public string Note { get; init; } = "";
 }

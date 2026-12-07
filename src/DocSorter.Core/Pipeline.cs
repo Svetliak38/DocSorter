@@ -253,10 +253,10 @@ public sealed class Pipeline
                     {
                         Group = group,
                         FileName = NameBuilder.Build(group, rules),
-                        Status = ItemStatus.Ok,
                     };
+                    ApplyStatus(item, rules, requireCompletePair: false);
 
-                    if (!options.DryRun)
+                    if (!options.DryRun && item.Status != ItemStatus.Duplicate)
                     {
                         try
                         {
@@ -599,7 +599,7 @@ public sealed class Pipeline
         return result;
     }
 
-    private static void ApplyStatus(ResultItem item, RulesConfig rules)
+    private static void ApplyStatus(ResultItem item, RulesConfig rules, bool requireCompletePair = true)
     {
         var pairs = rules.Grouping.Pairs;
         var live = item.Docs.Where(d => d.DuplicateOf == null).ToList();
@@ -613,7 +613,7 @@ public sealed class Pipeline
             return;
         }
 
-        if (pairs.Any(present.Contains) && !pairs.All(present.Contains))
+        if (requireCompletePair && pairs.Any(present.Contains) && !pairs.All(present.Contains))
         {
             item.Status = ItemStatus.Incomplete;
             item.Note = "нет: " + string.Join(", ", pairs.Except(present));

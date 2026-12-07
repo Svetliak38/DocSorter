@@ -6,8 +6,9 @@
         Height="760" Width="1180" MinHeight="560" MinWidth="900"
         WindowStartupLocation="CenterScreen"
         FontSize="13" Background="{DynamicResource WindowBg}" Foreground="{DynamicResource WindowFg}">
-    <Grid Margin="12">
+    <Grid Margin="20,16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -15,8 +16,29 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Тема:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ComboBox x:Name="ThemeBox" Width="150" VerticalAlignment="Center" SelectedIndex="0"
+                          SelectionChanged="Theme_Changed">
+                    <ComboBoxItem Content="Графит" />
+                    <ComboBoxItem Content="Классика" />
+                    <ComboBoxItem Content="Минимализм" />
+                    <ComboBoxItem Content="Комфорт" />
+                </ComboBox>
+                <TextBlock Text="Язык:" VerticalAlignment="Center" Margin="16,0,6,0" />
+                <ComboBox x:Name="LangBox" Width="130" VerticalAlignment="Center" SelectedIndex="0"
+                          SelectionChanged="Lang_Changed">
+                    <ComboBoxItem Content="Русский" />
+                    <ComboBoxItem Content="Английский" />
+                    <ComboBoxItem Content="Китайский" />
+                </ComboBox>
+            </StackPanel>
+            <TextBlock Text="DocSorter" FontSize="26" FontWeight="SemiBold" />
+        </DockPanel>
+
         <!-- Папки -->
-        <GroupBox Grid.Row="0" Header="Папки" Padding="8">
+        <GroupBox Grid.Row="1" Header="Папки" Padding="12,8">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -44,13 +66,13 @@
         </GroupBox>
 
         <!-- Управление -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,6">
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,8">
             <Button x:Name="RunButton" Content="Разобрать" Click="Run_Click"
                     Background="{DynamicResource Accent}" Foreground="{DynamicResource AccentFg}"
                     BorderThickness="0" Padding="18,7" FontWeight="SemiBold" />
             <Button x:Name="StopButton" Content="Остановить" Click="Stop_Click" IsEnabled="False" />
             <TextBlock Text="Режим:" VerticalAlignment="Center" Margin="16,0,6,0" />
-            <ComboBox x:Name="ModeBox" Width="330" VerticalAlignment="Center" SelectedIndex="0" SelectionChanged="Mode_Changed">
+            <ComboBox x:Name="ModeBox" Width="360" VerticalAlignment="Center" SelectedIndex="0" SelectionChanged="Mode_Changed">
                 <ComboBoxItem Content="Комплекты: акт + счёт-фактура по заказчикам" />
                 <ComboBoxItem Content="Один PDF: склеить все страницы подряд" />
                 <ComboBoxItem Content="Пары: основной лист + оборот (2 стр.)" />
@@ -58,64 +80,64 @@
                 <ComboBoxItem Content="Сортировка по типам: разложить по папкам" />
             </ComboBox>
             <CheckBox x:Name="SplitBox" Content="Делить блоки"
-                      VerticalAlignment="Center" Margin="16,0,0,8" />
-            <TextBlock Text="Тема:" VerticalAlignment="Center" Margin="16,0,6,0" />
-            <ComboBox x:Name="ThemeBox" Width="150" VerticalAlignment="Center" SelectedIndex="0"
-                      SelectionChanged="Theme_Changed">
-                <ComboBoxItem Content="Графит" />
-                <ComboBoxItem Content="Классика" />
-                <ComboBoxItem Content="Минимализм" />
-                <ComboBoxItem Content="Комфорт" />
-            </ComboBox>
-            <TextBlock Text="Язык:" VerticalAlignment="Center" Margin="16,0,6,0" />
-            <ComboBox x:Name="LangBox" Width="130" VerticalAlignment="Center" SelectedIndex="0"
-                      SelectionChanged="Lang_Changed">
-                <ComboBoxItem Content="Русский" />
-                <ComboBoxItem Content="Английский" />
-                <ComboBoxItem Content="Китайский" />
-            </ComboBox>
+                      VerticalAlignment="Center" Margin="16,0,0,0" />
         </StackPanel>
 
-        <StackPanel Grid.Row="2" Margin="0,0,0,8">
-            <ProgressBar x:Name="Progress" Height="8" />
+        <StackPanel Grid.Row="3" Margin="0,0,0,8">
+            <ProgressBar x:Name="Progress" Height="5" Foreground="{DynamicResource Accent}"
+                         Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Line}" />
             <TextBlock x:Name="StatusText" Text="Готов к работе" Margin="0,6,0,0" Foreground="{DynamicResource MutedFg}" />
         </StackPanel>
 
         <!-- Результаты и журнал -->
-        <Grid Grid.Row="3">
+        <Grid Grid.Row="4">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="2*" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <DataGrid Grid.Row="0" x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+            <Border Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource Line}"
+                    BorderThickness="1,1,1,0" Padding="12,8">
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" x:Name="ReviewOnlyBox" Content="Только на проверку"
+                              VerticalAlignment="Center" IsEnabled="False"
+                              Checked="ReviewFilter_Changed" Unchecked="ReviewFilter_Changed" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Результаты" FontWeight="SemiBold" Margin="0,0,16,0" />
+                        <TextBlock x:Name="ResultCountsText" Foreground="{DynamicResource MutedFg}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <DataGrid Grid.Row="1" x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True"
                       CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                      RowHeight="26">
+                      HorizontalGridLinesBrush="{DynamicResource Line}" RowHeight="30">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Файл" Binding="{Binding FileName}" Width="2.2*" />
-                    <DataGridTextColumn Header="Тип" Binding="{Binding Type}" Width="130" />
-                    <DataGridTextColumn Header="Заказчик" Binding="{Binding Customer}" Width="1.6*" />
-                    <DataGridTextColumn Header="Номер" Binding="{Binding Number}" Width="90" />
-                    <DataGridTextColumn Header="Дата" Binding="{Binding Date}" Width="90" />
-                    <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="90" />
-                    <DataGridTextColumn Header="Комментарий" Binding="{Binding Note}" Width="1.4*" />
+                    <DataGridTextColumn Header="Файл" Binding="{Binding FileName}" Width="2.2*" MinWidth="200" />
+                    <DataGridTextColumn Header="Тип" Binding="{Binding Type}" Width="110" />
+                    <DataGridTextColumn Header="Заказчик" Binding="{Binding Customer}" Width="1.6*" MinWidth="110" />
+                    <DataGridTextColumn Header="Номер" Binding="{Binding Number}" Width="80" />
+                    <DataGridTextColumn Header="Дата" Binding="{Binding Date}" Width="85" />
+                    <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="100" />
+                    <DataGridTextColumn Header="Комментарий" Binding="{Binding Note}" Width="1.4*" MinWidth="125" />
                 </DataGrid.Columns>
             </DataGrid>
 
-            <TextBox Grid.Row="1" x:Name="LogBox" Margin="0,8,0,0" IsReadOnly="True"
+            <TextBox Grid.Row="2" x:Name="LogBox" Margin="0,8,0,0" IsReadOnly="True"
                      VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" />
         </Grid>
 
-        <Grid Grid.Row="4" Margin="0,10,0,0">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+        <DockPanel Grid.Row="5" Margin="0,10,0,0">
+            <TextBlock DockPanel.Dock="Right" Text="© Svetliak" Margin="12,0,0,0"
+                       VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedFg}" />
+            <WrapPanel Orientation="Horizontal">
                 <Button x:Name="ClearButton" Content="Очистить" Click="Clear_Click" />
                 <Button x:Name="OpenFolderButton" Content="Открыть папку" Click="OpenFolder_Click" IsEnabled="False" />
                 <Button x:Name="OpenRegistryButton" Content="Открыть реестр" Click="OpenRegistry_Click" IsEnabled="False" />
                 <Button x:Name="OpenReviewButton" Content="Открыть review.csv" Click="OpenReview_Click" IsEnabled="False" />
                 <Button x:Name="UpdateButton" Content="Проверить обновления" Click="Update_Click" />
-            </StackPanel>
-            <TextBlock Text="© Svetliak" HorizontalAlignment="Right" VerticalAlignment="Center"
-                       FontSize="12" Opacity="0.7" />
-        </Grid>
+            </WrapPanel>
+        </DockPanel>
     </Grid>
 </Window>

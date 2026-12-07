@@ -1,6 +1,6 @@
 # DocSorter
 
-**Версия 0.3.1 beta** · Windows 10/11 x64 · офлайн · [скачать](https://github.com/Svetliak38/DocSorter/releases/latest)
+**Версия 0.3.2 beta** · Windows 10/11 x64 · офлайн · [скачать](https://github.com/Svetliak38/DocSorter/releases/latest)
 
 ![DocSorter](docs/screenshot.png)
 
@@ -35,10 +35,10 @@ DocSorter разбирает пачку сканов на документы, д
 
 ## Установка
 
-**Установщик** — скачайте `DocSorter-Setup-0.3.1.exe` из [релизов](https://github.com/Svetliak38/DocSorter/releases/latest).
+**Установщик** — скачайте `DocSorter-Setup-0.3.2.exe` из [релизов](https://github.com/Svetliak38/DocSorter/releases/latest).
 Ставится в профиль пользователя, права администратора не нужны.
 
-**Портативная версия** — `DocSorter-App-0.3.1.zip`: распаковать и запустить `DocSorter.exe`.
+**Портативная версия** — `DocSorter-App-0.3.2.zip`: распаковать и запустить `DocSorter.exe`.
 .NET устанавливать не нужно, всё внутри.
 
 При первом запуске Windows может показать SmartScreen: «Подробнее» → «Выполнить в любом случае».
