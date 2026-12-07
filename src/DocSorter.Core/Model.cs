@@ -68,6 +68,7 @@ public sealed class PipelineResult
     public string? RegistryPath { get; set; }
     public string? ManifestPath { get; set; }
     public string? ReviewPath { get; set; }
+    public string? ErrorLogPath { get; set; }
     public int FilesTotal { get; set; }
     public int PagesTotal { get; set; }
     public double ElapsedSeconds { get; set; }

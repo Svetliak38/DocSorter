@@ -86,6 +86,41 @@ public sealed class Pipeline
 
         var pdfs = EnumeratePdfs(sourceDir, outputDir);
         result.FilesTotal = pdfs.Count;
+        // Что стало с каждым исходным PDF: нужно, чтобы ни один файл не пропал из манифеста.
+        var perFile = new Dictionary<string, (int Pages, string? Error)>(StringComparer.OrdinalIgnoreCase);
+
+        void AppendMissingFiles(List<ResultItem> items)
+        {
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in items)
+                foreach (var document in item.Docs)
+                    foreach (var page in document.Pages)
+                        used.Add(page.SourcePath);
+
+            foreach (var pdf in pdfs)
+            {
+                if (used.Contains(pdf)) continue;
+                perFile.TryGetValue(pdf, out var info);
+                items.Add(new ResultItem
+                {
+                    Group = new DocumentGroup { Key = "" },
+                    FileName = Path.GetFileName(pdf),
+                    Status = info.Error != null ? ItemStatus.Error : ItemStatus.Review,
+                    Note = info.Error ?? (info.Pages > 0
+                        ? "все страницы пустые — документ не собран"
+                        : "страниц не найдено"),
+                });
+            }
+        }
+
+        void WriteErrors(PipelineResult res)
+        {
+            if (res.ManifestPath == null) return;
+            var dir = Path.GetDirectoryName(res.ManifestPath);
+            if (string.IsNullOrEmpty(dir)) return;
+            res.ErrorLogPath = Path.Combine(dir, "errors.log");
+            ManifestWriter.WriteErrors(res.ErrorLogPath, res.Errors);
+        }
         if (pdfs.Count == 0)
         {
             result.Errors.Add("В папке нет PDF");
@@ -117,10 +152,12 @@ public sealed class Pipeline
                         allPages.Add(page);
                     }
 
+                    perFile[pdf] = (pages.Count, null);
                     done++;
                 }
                 catch (Exception exception)
                 {
+                    perFile[pdf] = (0, exception.Message);
                     result.Errors.Add($"{Path.GetFileName(pdf)}: {exception}");
                 }
             }
@@ -207,7 +244,9 @@ public sealed class Pipeline
                     result.ManifestPath = Path.Combine(outputDir, "manifest.csv");
                     result.ReviewPath = Path.Combine(outputDir, "review.csv");
                     result.RegistryPath = Path.Combine(outputDir, "Реестр.xlsx");
+                    AppendMissingFiles(couItems);
                     ManifestWriter.WriteManifest(result.ManifestPath, couItems);
+                    WriteErrors(result);
                     ManifestWriter.WriteReview(result.ReviewPath, couItems);
                     ExcelRegistry.Write(result.RegistryPath, couItems, new Dictionary<string, string>
                     {
@@ -283,7 +322,9 @@ public sealed class Pipeline
                     result.ManifestPath = Path.Combine(outputDir, "manifest.csv");
                     result.ReviewPath = Path.Combine(outputDir, "review.csv");
                     result.RegistryPath = Path.Combine(outputDir, "Реестр.xlsx");
+                    AppendMissingFiles(sortItems);
                     ManifestWriter.WriteManifest(result.ManifestPath, sortItems);
+                    WriteErrors(result);
                     ManifestWriter.WriteReview(result.ReviewPath, sortItems);
                     ExcelRegistry.Write(result.RegistryPath, sortItems, new Dictionary<string, string>
                     {
@@ -368,7 +409,9 @@ public sealed class Pipeline
                     result.ManifestPath = Path.Combine(outputDir, "manifest.csv");
                     result.ReviewPath = Path.Combine(outputDir, "review.csv");
                     result.RegistryPath = Path.Combine(outputDir, "Реестр.xlsx");
+                    AppendMissingFiles(pairItems);
                     ManifestWriter.WriteManifest(result.ManifestPath, pairItems);
+                    WriteErrors(result);
                     ManifestWriter.WriteReview(result.ReviewPath, pairItems);
                     ExcelRegistry.Write(result.RegistryPath, pairItems, new Dictionary<string, string>
                     {
@@ -442,7 +485,9 @@ public sealed class Pipeline
                     result.RegistryPath = Path.Combine(outputDir, "Реестр.xlsx");
 
                     foreach (var document in documents) document.DocId = document.DocId;
+                    AppendMissingFiles(result.Items);
                     ManifestWriter.WriteManifest(result.ManifestPath, result.Items);
+                    WriteErrors(result);
                     ManifestWriter.WriteReview(result.ReviewPath, result.Items);
                     ExcelRegistry.Write(result.RegistryPath, result.Items, new Dictionary<string, string>
                     {
@@ -515,7 +560,9 @@ public sealed class Pipeline
                 result.ReviewPath = Path.Combine(outputDir, "review.csv");
                 result.RegistryPath = Path.Combine(outputDir, "Реестр.xlsx");
 
-                ManifestWriter.WriteManifest(result.ManifestPath, items);
+                AppendMissingFiles(items);
+                    ManifestWriter.WriteManifest(result.ManifestPath, items);
+                    WriteErrors(result);
                 ManifestWriter.WriteReview(result.ReviewPath, items);
                 ExcelRegistry.Write(result.RegistryPath, items, new Dictionary<string, string>
                 {

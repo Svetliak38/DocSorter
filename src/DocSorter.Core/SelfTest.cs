@@ -115,6 +115,44 @@ public static class SelfTest
             new[] { P(@"C:\in\a.pdf", 1), P(@"C:\in\a.pdf", 2) }, true, emptyRules);
         Check("страницы одного PDF остаются вместе", onePdf.Count == 1 && onePdf[0].Pages.Count == 2);
 
+        // «Не потерять ни одного файла»: строка в манифесте даже без документа (ревью 08.12.2026)
+        var tmpDir = Path.Combine(AppContext.BaseDirectory, "selftest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            var lostItem = new ResultItem
+            {
+                Group = new DocumentGroup { Key = "" },
+                FileName = "broken.pdf",
+                Status = ItemStatus.Error,
+                Note = "encrypted",
+            };
+            var manifestPath = Path.Combine(tmpDir, "manifest.csv");
+            ManifestWriter.WriteManifest(manifestPath, new[] { lostItem });
+            var manifestLines = File.ReadAllLines(manifestPath);
+            Check("файл без документа попадает в манифест",
+                manifestLines.Length == 2 && manifestLines[1].Contains("broken.pdf") && manifestLines[1].Contains("Error"));
+
+            var reviewPath = Path.Combine(tmpDir, "review.csv");
+            ManifestWriter.WriteReview(reviewPath, new[] { lostItem });
+            Check("файл с ошибкой попадает в очередь проверки",
+                File.ReadAllLines(reviewPath).Any(line => line.Contains("broken.pdf")));
+
+            var errorsPath = Path.Combine(tmpDir, "errors.log");
+            ManifestWriter.WriteErrors(errorsPath, new[] { "broken.pdf: encrypted" });
+            Check("errors.log пишется",
+                File.Exists(errorsPath) && File.ReadAllText(errorsPath).Contains("broken.pdf"));
+        }
+        catch (Exception ex)
+        {
+            // Среда без права записи не должна валить самопроверку целиком.
+            Check("selftest: временная папка (" + ex.GetType().Name + ")", false);
+        }
+        finally
+        {
+            try { if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true); } catch { }
+        }
+
         return (passed, failed);
     }
 }

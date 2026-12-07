@@ -67,7 +67,23 @@ public static class ExcelRegistry
         var number = 1;
         foreach (var item in items)
         {
-            var document = item.Docs.First();
+            var document = item.Docs.FirstOrDefault();
+            if (document == null)
+            {
+                // Файл без документа (битый, зашифрован, все страницы пустые) — строка остаётся,
+                // иначе файл теряется из реестра при живом манифесте.
+                var lost = new object?[]
+                {
+                    number++, item.FileName, "", "", "", "", "", "", "", "", 0,
+                    StatusText(item.Status), item.FileName, item.Note,
+                };
+                for (var column = 1; column <= lost.Length; column++)
+                    sheet.Cell(row, column).Value = lost[column - 1]?.ToString() ?? "";
+                sheet.Cell(row, 12).Style.Fill.BackgroundColor = StatusColor(item.Status);
+                row++;
+                continue;
+            }
+
             var types = string.Join(" + ", item.Docs
                 .Select(d => d.Field("title").Length > 0 ? d.Field("title") : d.Type)
                 .Distinct().OrderBy(t => t));
@@ -103,8 +119,16 @@ public static class ExcelRegistry
         row = 2;
         foreach (var item in items.Where(i => i.Status is ItemStatus.Review or ItemStatus.Incomplete or ItemStatus.Error))
         {
-            var document = item.Docs.First();
+            var document = item.Docs.FirstOrDefault();
             review.Cell(row, 1).Value = item.FileName;
+            if (document == null)
+            {
+                review.Cell(row, 2).Value = "";
+                review.Cell(row, 3).Value = item.Note;
+                review.Cell(row, 4).Value = item.FileName;
+                row++;
+                continue;
+            }
             review.Cell(row, 2).Value = document.Field("title").Length > 0 ? document.Field("title") : document.Type;
             review.Cell(row, 3).Value = item.Note.Length > 0 ? item.Note : StatusText(item.Status);
             review.Cell(row, 4).Value = string.Join("; ", document.Pages.Select(p => Path.GetFileName(p.SourcePath))
@@ -188,6 +212,15 @@ public static class ManifestWriter
         builder.AppendLine("doc_id;type;filename;status;pages;sources;note");
         foreach (var item in items)
         {
+            // Файл, из которого не собрался документ (битый, зашифрован, все страницы пустые),
+            // всё равно остаётся в манифесте: «не потерять ни одного файла» (ТЗ, KPI).
+            if (!item.Docs.Any())
+            {
+                builder.AppendLine(string.Join(';',
+                    "", "", item.FileName, item.Status.ToString(), 0, item.FileName, item.Note));
+                continue;
+            }
+
             foreach (var document in item.Docs)
             {
                 builder.AppendLine(string.Join(';',
@@ -207,6 +240,12 @@ public static class ManifestWriter
         builder.AppendLine("doc_id;type;reason;source;fragment");
         foreach (var item in items.Where(i => i.Status is ItemStatus.Review or ItemStatus.Incomplete or ItemStatus.Error))
         {
+            if (!item.Docs.Any())
+            {
+                builder.AppendLine(string.Join(';', "", "", item.Note, item.FileName, ""));
+                continue;
+            }
+
             foreach (var document in item.Docs)
             {
                 var reasons = document.Issues.Count > 0 ? string.Join("; ", document.Issues) : item.Note;
@@ -219,6 +258,16 @@ public static class ManifestWriter
             }
         }
 
+        File.WriteAllText(path, builder.ToString(), new UTF8Encoding(true));
+    }
+
+    /// <summary>errors.log — отчёт об ошибках обработки (FR-9.6 ТЗ).</summary>
+    public static void WriteErrors(string path, IReadOnlyList<string> errors)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine($"# {DateTime.Now:dd.MM.yyyy HH:mm} — ошибок: {errors.Count}");
+        foreach (var error in errors)
+            builder.AppendLine(error);
         File.WriteAllText(path, builder.ToString(), new UTF8Encoding(true));
     }
 }
