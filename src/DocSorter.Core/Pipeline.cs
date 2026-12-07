@@ -618,6 +618,20 @@ public sealed class Pipeline
     /// </summary>
     public static List<List<PageRef>> SplitIntoPairs(IReadOnlyList<PageRef> pages)
     {
+        // Пары собираются внутри одного исходного PDF: при равном времени изменения
+        // файлов общий порядок может быть A1, B1, A2, B2 — склеивать их нельзя.
+        var result = new List<List<PageRef>>();
+        foreach (var source in pages.Select(p => p.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var sourcePages = pages.Where(p => p.SourcePath == source).OrderBy(p => p.Index).ToList();
+            result.AddRange(SplitOneSourceIntoPairs(sourcePages));
+        }
+
+        return result;
+    }
+
+    private static List<List<PageRef>> SplitOneSourceIntoPairs(IReadOnlyList<PageRef> pages)
+    {
         var groups = new List<List<PageRef>>();
         var current = new List<PageRef>();
         var markers = 0;

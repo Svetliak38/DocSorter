@@ -193,6 +193,15 @@ public static class SelfTest
             try { if (File.Exists(csvPath)) File.Delete(csvPath); } catch { }
         }
 
+        // «Пары»: страницы разных PDF не склеиваются (ревью 08.12.2026)
+        PageRef PP(string src, int index) => new() { SourcePath = src, Index = index, Text = "лист" };
+        var pairPages = Pipeline.SplitIntoPairs(new[]
+        {
+            PP(@"C:\in\a.pdf", 1), PP(@"C:\in\b.pdf", 1), PP(@"C:\in\a.pdf", 2), PP(@"C:\in\b.pdf", 2),
+        });
+        Check("пары не смешивают файлы", pairPages.Count == 2 &&
+            pairPages.All(g => g.Select(p => p.SourcePath).Distinct().Count() == 1));
+
         return (passed, failed);
     }
 }
