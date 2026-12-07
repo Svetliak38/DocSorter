@@ -2,6 +2,7 @@ using System.Text;
 using ClosedXML.Excel;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
+using PdfSharp.Pdf.IO;
 
 namespace DocSorter.Core;
 
@@ -21,6 +22,10 @@ public static class PdfMerger
         {
             foreach (var page in document.Pages)
             {
+                // Страница с текстовым слоем копируется как есть: текст остаётся
+                // выделяемым и извлекаемым, поворот и размеры исходника сохраняются.
+                if (page.HasTextLayer && TryAppendOriginalPage(pdf, page)) continue;
+
                 using var image = XImage.FromFile(page.ImagePath);
                 var landscape = image.PixelWidth > image.PixelHeight;
                 var boxWidth = landscape ? A4Height : A4Width;
@@ -42,6 +47,25 @@ public static class PdfMerger
         }
 
         pdf.Save(targetPath);
+    }
+
+    /// <summary>
+    /// Импорт исходной страницы: текст сохраняется, а не превращается в картинку.
+    /// Не получилось (битый файл, чужой формат) — false, тогда страница рисуется как JPEG.
+    /// </summary>
+    private static bool TryAppendOriginalPage(PdfDocument target, PageRef page)
+    {
+        try
+        {
+            using var source = PdfReader.Open(page.SourcePath, PdfDocumentOpenMode.Import);
+            if (page.Index < 1 || page.Index > source.PageCount) return false;
+            target.AddPage(source.Pages[page.Index - 1]);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 }
 

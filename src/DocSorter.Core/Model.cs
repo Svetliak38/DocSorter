@@ -12,6 +12,9 @@ public sealed class PageRef
     public double Confidence { get; set; }
     public bool HasStamp { get; set; }
 
+    /// <summary>Текст взят из слоя PDF, а не распознан: такую страницу можно копировать, а не рендерить.</summary>
+    public bool HasTextLayer { get; set; }
+
     public bool IsBlank => Text.Trim().Length < 20;
 }
 

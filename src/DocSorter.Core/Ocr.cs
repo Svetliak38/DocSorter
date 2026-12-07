@@ -89,7 +89,19 @@ public sealed class OcrService
         var fileHash = HashFile(pdfPath)[..20];
         var (width, height) = PageSize(pdfPath, _renderWidth);
 
-        using var reader = DocLib.Instance.GetDocReader(pdfPath, new PageDimensions(width, height));
+        // Docnet требует первый размер не больше второго. У повёрнутой страницы
+        // пропорции приходят «наоборот» — иначе весь файл падал с ArgumentException.
+        PageDimensions dimensions;
+        try
+        {
+            dimensions = new PageDimensions(width, height);
+        }
+        catch (ArgumentException)
+        {
+            dimensions = new PageDimensions(Math.Min(width, height), Math.Max(width, height));
+        }
+
+        using var reader = DocLib.Instance.GetDocReader(pdfPath, dimensions);
         var pageCount = reader.GetPageCount();
 
         for (var index = 0; index < pageCount; index++)
@@ -109,6 +121,7 @@ public sealed class OcrService
                 {
                     // Неразрывные пробелы из PDF ломают регулярки — приводим к обычным.
                     pageRef.Text = embedded.Replace('\u00A0', ' ').Trim();
+                    pageRef.HasTextLayer = true;
                     hasTextLayer = true;
                 }
             }
