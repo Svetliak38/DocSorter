@@ -1,0 +1,16 @@
+DocSorter
+=========
+
+Copyright (c) 2026 Svetliak
+
+Based on DocSorter by Svetliak — https://github.com/Svetliak38/DocSorter
+
+This product includes software developed by third parties:
+
+- .NET (MIT) — https://github.com/dotnet/runtime
+- PDFsharp (MIT) — https://github.com/empira/PDFsharp
+- Docnet.Core / PDFium (MIT / BSD-3) — https://github.com/GowenGit/docnet
+- ClosedXML (MIT) — https://github.com/ClosedXML/ClosedXML
+- YamlDotNet (MIT) — https://github.com/aaubry/YamlDotNet
+
+Windows OCR (Windows.Media.Ocr) is a part of Microsoft Windows.

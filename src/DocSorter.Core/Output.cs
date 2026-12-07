@@ -1,0 +1,224 @@
+using System.Text;
+using ClosedXML.Excel;
+using PdfSharp.Drawing;
+using PdfSharp.Pdf;
+
+namespace DocSorter.Core;
+
+/// <summary>Сборка выходного PDF из изображений страниц (A4, правильная ориентация).</summary>
+public static class PdfMerger
+{
+    private const double A4Width = 595.28;
+    private const double A4Height = 841.89;
+
+    public static void Merge(IEnumerable<DocumentItem> documents, string targetPath)
+    {
+        using var pdf = new PdfDocument();
+        pdf.Info.Title = Path.GetFileNameWithoutExtension(targetPath);
+        pdf.Info.Creator = "DocSorter";
+
+        foreach (var document in documents)
+        {
+            foreach (var page in document.Pages)
+            {
+                using var image = XImage.FromFile(page.ImagePath);
+                var landscape = image.PixelWidth > image.PixelHeight;
+                var boxWidth = landscape ? A4Height : A4Width;
+                var boxHeight = landscape ? A4Width : A4Height;
+
+                var scale = Math.Min(boxWidth / image.PixelWidth, boxHeight / image.PixelHeight);
+                var drawWidth = image.PixelWidth * scale;
+                var drawHeight = image.PixelHeight * scale;
+                var offsetX = (boxWidth - drawWidth) / 2;
+                var offsetY = (boxHeight - drawHeight) / 2;
+
+                var pdfPage = pdf.AddPage();
+                pdfPage.Width = XUnit.FromPoint(boxWidth);
+                pdfPage.Height = XUnit.FromPoint(boxHeight);
+
+                using var gfx = XGraphics.FromPdfPage(pdfPage);
+                gfx.DrawImage(image, offsetX, offsetY, drawWidth, drawHeight);
+            }
+        }
+
+        pdf.Save(targetPath);
+    }
+}
+
+/// <summary>Реестр Excel: документы, проверка, итоги.</summary>
+public static class ExcelRegistry
+{
+    private static readonly string[] Columns =
+    {
+        "№", "Файл", "Тип", "Заказчик", "ИНН", "Номер", "Контейнер", "Собственник", "Дата", "Сумма", "Стр.",
+        "Статус", "Исходные файлы", "Комментарий",
+    };
+
+    private static readonly double[] Widths = { 6, 46, 20, 32, 15, 14, 16, 24, 11, 12, 6, 13, 46, 40 };
+
+    public static void Write(string path, IReadOnlyList<ResultItem> items, IReadOnlyDictionary<string, string> meta)
+    {
+        using var workbook = new XLWorkbook();
+
+        var sheet = workbook.Worksheets.Add("Документы");
+        WriteHeader(sheet, Columns, Widths);
+
+        var row = 2;
+        var number = 1;
+        foreach (var item in items)
+        {
+            var document = item.Docs.First();
+            var types = string.Join(" + ", item.Docs
+                .Select(d => d.Field("title").Length > 0 ? d.Field("title") : d.Type)
+                .Distinct().OrderBy(t => t));
+            var values = new object?[]
+            {
+                number++, item.FileName, types, document.Field("customer"), document.Field("inn"),
+                document.Field("number"), document.Field("container"), document.Field("owner"),
+                document.Field("date"),
+                document.Field("amount"),
+                item.Docs.Sum(d => d.Pages.Count), StatusText(item.Status),
+                string.Join("; ", item.Docs.SelectMany(d => d.Pages.Select(p => p.SourcePath))
+                    .Distinct().Select(Path.GetFileName)),
+                item.Note,
+            };
+
+            for (var column = 1; column <= values.Length; column++)
+                sheet.Cell(row, column).Value = values[column - 1]?.ToString() ?? "";
+
+            sheet.Cell(row, 12).Style.Fill.BackgroundColor = StatusColor(item.Status);
+            row++;
+        }
+
+        if (items.Count > 0)
+        {
+            sheet.Range(1, 1, row - 1, Columns.Length).SetAutoFilter();
+            sheet.Columns().AdjustToContents();
+            for (var i = 0; i < Widths.Length; i++)
+                sheet.Column(i + 1).Width = Math.Min(sheet.Column(i + 1).Width, Widths[i]);
+        }
+
+        var review = workbook.Worksheets.Add("Проверка");
+        WriteHeader(review, new[] { "Файл", "Тип", "Причина", "Источник" }, new double[] { 46, 18, 52, 40 });
+        row = 2;
+        foreach (var item in items.Where(i => i.Status is ItemStatus.Review or ItemStatus.Incomplete or ItemStatus.Error))
+        {
+            var document = item.Docs.First();
+            review.Cell(row, 1).Value = item.FileName;
+            review.Cell(row, 2).Value = document.Field("title").Length > 0 ? document.Field("title") : document.Type;
+            review.Cell(row, 3).Value = item.Note.Length > 0 ? item.Note : StatusText(item.Status);
+            review.Cell(row, 4).Value = string.Join("; ", document.Pages.Select(p => Path.GetFileName(p.SourcePath))
+                .Distinct());
+            row++;
+        }
+
+        review.Columns().AdjustToContents();
+
+        var summary = workbook.Worksheets.Add("Итоги");
+        WriteHeader(summary, new[] { "Показатель", "Значение" }, new double[] { 42, 24 });
+        var lines = new (string Label, string Value)[]
+        {
+            ("Обработано файлов", meta.GetValueOrDefault("files", "0")),
+            ("Страниц", meta.GetValueOrDefault("pages", "0")),
+            ("Выходных документов", items.Count.ToString()),
+            ("Полных", items.Count(i => i.Status == ItemStatus.Ok).ToString()),
+            ("Требуют проверки", items.Count(i => i.Status == ItemStatus.Review).ToString()),
+            ("Неполные комплекты", items.Count(i => i.Status == ItemStatus.Incomplete).ToString()),
+            ("Дубли", items.Count(i => i.Status == ItemStatus.Duplicate).ToString()),
+            ("Ошибки", items.Count(i => i.Status == ItemStatus.Error).ToString()),
+            ("Время, с", meta.GetValueOrDefault("elapsed", "")),
+            ("Дата", meta.GetValueOrDefault("finished", "")),
+            ("Правила", meta.GetValueOrDefault("rules", "")),
+        };
+
+        row = 2;
+        foreach (var (label, value) in lines)
+        {
+            summary.Cell(row, 1).Value = label;
+            summary.Cell(row, 2).Value = value;
+            row++;
+        }
+
+        workbook.SaveAs(path);
+    }
+
+    private static void WriteHeader(IXLWorksheet sheet, string[] columns, double[] widths)
+    {
+        for (var i = 0; i < columns.Length; i++)
+        {
+            var cell = sheet.Cell(1, i + 1);
+            cell.Value = columns[i];
+            cell.Style.Font.Bold = true;
+            cell.Style.Font.FontColor = XLColor.White;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#1F4E78");
+            cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            cell.Style.Alignment.WrapText = true;
+            sheet.Column(i + 1).Width = widths[i];
+        }
+
+        sheet.Row(1).Height = 28;
+        sheet.SheetView.FreezeRows(1);
+    }
+
+    private static string StatusText(ItemStatus status) => status switch
+    {
+        ItemStatus.Ok => "готово",
+        ItemStatus.Review => "проверить",
+        ItemStatus.Incomplete => "неполный",
+        ItemStatus.Duplicate => "дубль",
+        _ => "ошибка",
+    };
+
+    private static XLColor StatusColor(ItemStatus status) => status switch
+    {
+        ItemStatus.Ok => XLColor.FromHtml("#E2EFDA"),
+        ItemStatus.Review => XLColor.FromHtml("#FFF2CC"),
+        ItemStatus.Incomplete => XLColor.FromHtml("#FCE4D6"),
+        ItemStatus.Duplicate => XLColor.FromHtml("#EDEDED"),
+        _ => XLColor.FromHtml("#F8CBAD"),
+    };
+}
+
+/// <summary>Манифест и очередь проверки (CSV с разделителем «;»).</summary>
+public static class ManifestWriter
+{
+    public static void WriteManifest(string path, IReadOnlyList<ResultItem> items)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("doc_id;type;filename;status;pages;sources;note");
+        foreach (var item in items)
+        {
+            foreach (var document in item.Docs)
+            {
+                builder.AppendLine(string.Join(';',
+                    document.DocId, document.Type, item.FileName, item.Status.ToString(),
+                    document.Pages.Count,
+                    string.Join("; ", document.Pages.Select(p => Path.GetFileName(p.SourcePath)).Distinct()),
+                    string.Join("; ", document.Issues)));
+            }
+        }
+
+        File.WriteAllText(path, builder.ToString(), new UTF8Encoding(true));
+    }
+
+    public static void WriteReview(string path, IReadOnlyList<ResultItem> items)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("doc_id;type;reason;source;fragment");
+        foreach (var item in items.Where(i => i.Status is ItemStatus.Review or ItemStatus.Incomplete or ItemStatus.Error))
+        {
+            foreach (var document in item.Docs)
+            {
+                var reasons = document.Issues.Count > 0 ? string.Join("; ", document.Issues) : item.Note;
+                var fragment = string.Join(" ", document.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                if (fragment.Length > 300) fragment = fragment[..300];
+                builder.AppendLine(string.Join(';',
+                    document.DocId, document.Type, reasons,
+                    string.Join("; ", document.Pages.Select(p => Path.GetFileName(p.SourcePath)).Distinct()),
+                    fragment));
+            }
+        }
+
+        File.WriteAllText(path, builder.ToString(), new UTF8Encoding(true));
+    }
+}

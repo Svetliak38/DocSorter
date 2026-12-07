@@ -1,0 +1,131 @@
+using DocSorter.Core;
+
+var argv = Environment.GetCommandLineArgs().Skip(1).ToList();
+
+if (argv.Contains("--selftest"))
+{
+    var (passed, failed) = SelfTest.Run();
+    foreach (var failure in failed) Console.WriteLine("FAIL: " + failure);
+    Console.WriteLine($"Пройдено: {passed}, провалено: {failed.Count}");
+    return failed.Count == 0 ? 0 : 1;
+}
+
+if (argv.Count == 0 || argv.Contains("--help") || argv.Contains("-h"))
+{
+    Console.WriteLine("""
+    DocSorter — сортировка PDF-документов.
+
+    Использование:
+      DocSorter.Cli <папка> [--out <папка>] [--split] [--dry-run] [--rules <файл>]
+
+      --out       папка-приёмник (по умолчанию <папка>\Результат)
+      --split     делить один PDF на несколько документов
+      --dry-run   только показать, что получится
+      --single    склеить все страницы в один PDF
+      --pairs     делить на пары: основной лист + оборот
+      --sort      разложить по папкам типов документов
+      --by-cou    раскладывать по папкам собственников из КОУ (нужен --cou)
+      --cou       путь к файлу КОУ (xlsx или csv)
+      --cou-check проверить чтение КОУ: сколько записей и примеры
+      --rules     путь к rules.yaml
+    """);
+    return 0;
+}
+
+string? Option(params string[] names)
+{
+    foreach (var name in names)
+    {
+        var index = argv.IndexOf(name);
+        if (index >= 0 && index + 1 < argv.Count) return argv[index + 1];
+    }
+
+    return null;
+}
+
+var input = argv[0];
+var output = Option("--out", "-o") ?? Path.Combine(input, "Результат");
+var split = argv.Contains("--split");
+var dryRun = argv.Contains("--dry-run");
+var rulesPath = Option("--rules");
+if (argv.Contains("--check-folder"))
+{
+    var folder = Option("--check-folder");
+    if (folder == null) { Console.WriteLine("Укажите путь"); return 1; }
+    var ok = Pipeline.TryPrepareOutput(folder, out var error);
+    Console.WriteLine(ok ? "OK: запись разрешена" : "FAIL: " + error);
+    Console.WriteLine($"пользователь: {Environment.UserName}");
+    return ok ? 0 : 1;
+}
+
+if (argv.Contains("--cou-check"))
+{
+    var checkPath = Option("--cou");
+    if (checkPath == null)
+    {
+        Console.WriteLine("Укажите файл: --cou-check --cou <КОУ.xlsx>");
+        return 1;
+    }
+
+    var map = CouRegistry.Load(checkPath);
+    Console.WriteLine($"Записей в КОУ: {map.Count}");
+    foreach (var pair in map.Take(5)) Console.WriteLine($"  {pair.Key} -> {pair.Value}");
+    Console.WriteLine($"Собственников: {map.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count()}");
+    return 0;
+}
+
+var couPath = Option("--cou");
+var mode = argv.Contains("--sort") ? OutputMode.SortByType
+    : argv.Contains("--by-cou") ? OutputMode.ByCou
+    : argv.Contains("--pairs") ? OutputMode.Pairs
+    : argv.Contains("--single") ? OutputMode.Single
+    : OutputMode.Sets;
+
+var pipeline = new Pipeline();
+if (rulesPath != null) pipeline.RulesPath = rulesPath;
+
+var progress = new Progress<PipelineProgress>(p =>
+    Console.WriteLine($"[{p.Stage}] {p.Done}/{p.Total} {p.Message}"));
+
+try
+{
+    var result = await pipeline.RunAsync(
+        new PipelineOptions(input, output, split, dryRun, rulesPath, mode, couPath), progress);
+
+    Console.WriteLine();
+    Console.WriteLine($"Файлов: {result.FilesTotal}, страниц: {result.PagesTotal}, документов: {result.Items.Count}");
+    foreach (var status in Enum.GetValues<ItemStatus>())
+    {
+        var count = result.Count(status);
+        if (count > 0) Console.WriteLine($"  {status}: {count}");
+    }
+
+    if (dryRun)
+    {
+        Console.WriteLine();
+        Console.WriteLine("Что получится:");
+        foreach (var item in result.Items)
+        {
+            var document = item.Docs.First();
+            Console.WriteLine($"  [{item.Status,-10}] {item.FileName} | {document.Type} | " +
+                              $"{document.Field("customer")} | {document.Field("number")} | {document.Field("date")}");
+        }
+    }
+
+    foreach (var error in result.Errors) Console.WriteLine($"Ошибка: {error}");
+
+    if (!dryRun)
+    {
+        Console.WriteLine();
+        Console.WriteLine($"Результат: {result.OutputDir}");
+        Console.WriteLine($"Реестр:    {result.RegistryPath}");
+    }
+
+    Console.WriteLine($"Время: {result.ElapsedSeconds:0.0} с");
+    return result.Errors.Count > 0 ? 1 : 0;
+}
+catch (Exception exception)
+{
+    Console.Error.WriteLine($"Ошибка: {exception}");
+    return 1;
+}

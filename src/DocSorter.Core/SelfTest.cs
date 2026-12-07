@@ -1,0 +1,100 @@
+namespace DocSorter.Core;
+
+/// <summary>Самопроверка ядра без тестового раннера (используется в CI и по кнопке).</summary>
+public static class SelfTest
+{
+    public static (int Passed, List<string> Failed) Run()
+    {
+        var failed = new List<string>();
+        var passed = 0;
+
+        void Check(string name, bool condition)
+        {
+            if (condition) passed++;
+            else failed.Add(name);
+        }
+
+        // ИНН
+        Check("ИНН 10 цифр", InnValidator.IsValid("3808049193"));
+        Check("ИНН 12 цифр", InnValidator.IsValid("370254623379"));
+        Check("ИНН с ошибкой", !InnValidator.IsValid("370254623378"));
+        Check("ИНН неверной длины", !InnValidator.IsValid("12345"));
+        Check("ИНН исполнителя пропускается",
+            InnValidator.Find("ИНН 3808049193 и ИНН 370254623379", "3808049193") == "370254623379");
+
+        // Даты
+        Check("дата цифрами", Dates.Normalize("07.12.2026") == "07.12.2026");
+        Check("дата словами", Dates.Normalize("7 декабря 2026") == "07.12.2026");
+        Check("дата с «г.»", Dates.Normalize("7 декабря 2026 г.") == "07.12.2026");
+
+        const string act = "Акт N2 ООГУ-ООО944 от 7 декабря 2026 г.\nоб оказании услуг";
+        Check("дата из акта", FieldExtractor.FindDate(act, "act", null) == "07.12.2026");
+
+        var actRule = new DocTypeRule
+        {
+            Title = "Акт",
+            Number = new List<string>
+            {
+                @"акт\s*(?:№|N[^\s]{0,2})?\s*[А-ЯЁA-Z]{0,8}[-–—]?\s*([0-9ООЗ](?:[0-9ООЗ\s]{2,11}))",
+            },
+        };
+        Check("номер акта с префиксом", FieldExtractor.FindNumber(act, "act", actRule) == "000944");
+        Check("номер с пробелом внутри",
+            FieldExtractor.FindNumber("Акт N2 ООГУ-ООО9 35 от 7 декабря 2026 г.", "act", actRule) == "000935");
+        Check("нет номера", FieldExtractor.FindNumber("просто текст", "act", actRule) == "");
+
+        // Имена
+        var values = new Dictionary<string, string>
+        {
+            ["customer"] = "Иванов Иван Иванович",
+            ["number"] = "000123",
+            ["date"] = "07.12.2026",
+        };
+        Check("шаблон имени",
+            NameBuilder.Render("{customer} — Акт {number} от {date}", values) ==
+            "Иванов Иван Иванович — Акт 000123 от 07.12.2026");
+        values["date"] = "";
+        Check("пустая дата убирается",
+            NameBuilder.Render("{customer} — Акт {number} от {date}", values) ==
+            "Иванов Иван Иванович — Акт 000123");
+        Check("запрещённые символы",
+            !NameBuilder.Sanitize("Иванов: \"тест\" / файл").Contains(':') &&
+            !NameBuilder.Sanitize("a/b").Contains('/'));
+
+        // Группировка
+        var rules = new RulesConfig { Grouping = new GroupingSettings() };
+        var docAct = new DocumentItem { Type = "act", DocId = "1" };
+        docAct.Fields["inn"] = "370254623379";
+        docAct.Fields["number"] = "1";
+        var docInvoice = new DocumentItem { Type = "invoice", DocId = "2" };
+        docInvoice.Fields["inn"] = "370254623379";
+        docInvoice.Fields["number"] = "2";
+
+        var groups = GroupBuilder.Build(new List<DocumentItem> { docAct, docInvoice }, rules);
+        Check("комплект по ИНН", groups.Count == 1 && groups[0].Docs.Count == 2);
+
+        var smgs1 = new DocumentItem { Type = "smgs", DocId = "3" };
+        var smgs2 = new DocumentItem { Type = "smgs", DocId = "4" };
+        var separate = GroupBuilder.Build(new List<DocumentItem> { smgs1, smgs2 }, rules);
+        Check("разные типы отдельно", separate.Count == 2);
+
+        Check("вагон из текста",
+            FieldExtractor.FindWagon("Сведения о вагоне: № вагона 12345678") == "12345678");
+
+        Check("нет вагона", FieldExtractor.FindWagon("просто текст") == "");
+
+        var gu27 = new DocTypeRule
+        {
+            Title = "ГУ-27",
+            MinScore = 5,
+            Detect = new List<DetectionRule> { new() { Pattern = "гу[-\\s]?27", Weight = 6 } },
+        };
+        var gu27Text = "ОРИГИНАЛ ТРАНСПОРТНОЙ ЖЕЛЕЗНОДОРОЖНОЙ НАКЛАДНОЙ ГУ-27\n" +
+                       "Станция отправления Москва-Товарная\n" +
+                       "Накладная № 12345678\nГрузоотправитель ООО Ромашка";
+        Check("ГУ-27 распознан как тип",
+            PageClassifier.ClassifyText(gu27Text, new Dictionary<string, DocTypeRule> { ["gu27"] = gu27 }) == "gu27");
+
+        return (passed, failed);
+    }
+}

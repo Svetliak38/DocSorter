@@ -1,0 +1,313 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace DocSorter.Core;
+
+/// <summary>Определение типа страницы по весам правил.</summary>
+public static class PageClassifier
+{
+    /// <summary>Определение типа по тексту (без PageRef) — для тестов.</summary>
+    public static string ClassifyText(string text, IReadOnlyDictionary<string, DocTypeRule> types)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Trim().Length < 20) return "blank";
+
+        var bestType = "unknown";
+        var bestScore = 0.0;
+
+        foreach (var (name, rule) in types)
+        {
+            var score = rule.Detect.Where(d => d.Matches(text)).Sum(d => d.Weight);
+            if (score >= rule.MinScore && score > bestScore)
+            {
+                bestScore = score;
+                bestType = name;
+            }
+        }
+
+        return bestType;
+    }
+
+    public static void Classify(PageRef page, RulesConfig rules)
+    {
+        if (page.IsBlank)
+        {
+            page.Type = "blank";
+            page.Confidence = 1;
+            return;
+        }
+
+        var bestType = "unknown";
+        var bestScore = 0.0;
+
+        foreach (var (name, rule) in rules.Types)
+        {
+            var score = rule.Detect.Where(d => d.Matches(page.Text)).Sum(d => d.Weight);
+            if (score >= rule.MinScore && score > bestScore)
+            {
+                bestScore = score;
+                bestType = name;
+            }
+        }
+
+        page.Type = bestType;
+        page.Confidence = Math.Min(1.0, bestScore / 6.0);
+    }
+}
+
+/// <summary>Сборка страниц в документы и деление блоков.</summary>
+public static class DocumentAssembler
+{
+    public static List<DocumentItem> Assemble(
+        IReadOnlyList<PageRef> pages, bool split, RulesConfig rules)
+    {
+        var documents = new List<DocumentItem>();
+
+        if (!split)
+        {
+            foreach (var page in pages.Where(p => p.Type != "blank"))
+                documents.Add(new DocumentItem { Type = page.Type }.WithPage(page));
+            return documents;
+        }
+
+        var current = new List<PageRef>();
+        var currentSignature = Array.Empty<string>();
+
+        void Flush()
+        {
+            if (current.Count == 0) return;
+            var document = new DocumentItem { Type = current[0].Type };
+            document.Pages.AddRange(current);
+            documents.Add(document);
+            current = new List<PageRef>();
+        }
+
+        foreach (var page in pages)
+        {
+            if (page.Type == "blank")
+            {
+                Flush();
+                continue;
+            }
+
+            var signature = Signature(page, rules);
+            if (current.Count > 0 && IsNewDocument(currentSignature, signature))
+                Flush();
+
+            current.Add(page);
+            currentSignature = signature;
+        }
+
+        Flush();
+        return documents;
+    }
+
+    private static string[] Signature(PageRef page, RulesConfig rules)
+    {
+        var probe = new DocumentItem { Type = page.Type }.WithPage(page);
+        FieldExtractor.Extract(probe, rules);
+        return new[]
+        {
+            page.Type,
+            probe.Field("number"),
+            probe.Field("customer").ToLowerInvariant(),
+            probe.Field("date"),
+        };
+    }
+
+    private static bool IsNewDocument(string[] current, string[] next)
+    {
+        if (current[0] != next[0]) return true;
+        for (var i = 1; i < current.Length; i++)
+            if (current[i].Length > 0 && next[i].Length > 0 && current[i] != next[i])
+                return true;
+        return false;
+    }
+
+    private static DocumentItem WithPage(this DocumentItem document, PageRef page)
+    {
+        document.Pages.Add(page);
+        return document;
+    }
+}
+
+/// <summary>Группировка документов в комплекты.</summary>
+public static class GroupBuilder
+{
+    public static List<DocumentGroup> Build(List<DocumentItem> documents, RulesConfig rules)
+    {
+        var pairs = rules.Grouping.Pairs.ToHashSet();
+        var groups = new List<DocumentGroup>();
+
+        var paired = documents.Where(d => pairs.Contains(d.Type)).ToList();
+        var others = documents.Where(d => !pairs.Contains(d.Type)).ToList();
+
+        foreach (var document in paired.Where(d => d.Field("inn").Length > 0))
+        {
+            var key = "inn:" + document.Field("inn");
+            var group = groups.FirstOrDefault(g => g.Key == key);
+            if (group == null)
+            {
+                group = new DocumentGroup { Key = key };
+                groups.Add(group);
+            }
+
+            group.Docs.Add(document);
+        }
+
+        foreach (var document in paired.Where(d => d.Field("inn").Length == 0))
+        {
+            var surname = Surname(document);
+            var group = surname.Length > 0
+                ? groups.FirstOrDefault(g => g.Docs.Any(d => Surname(d) == surname))
+                : null;
+            if (group == null)
+            {
+                group = new DocumentGroup { Key = "name:" + (surname.Length > 0 ? surname : document.DocId) };
+                groups.Add(group);
+            }
+
+            group.Docs.Add(document);
+        }
+
+        foreach (var document in others)
+        {
+            var group = new DocumentGroup { Key = $"{document.Type}:{document.DocId}" };
+            group.Docs.Add(document);
+            groups.Add(group);
+        }
+
+        var order = new Dictionary<string, int> { ["act"] = 0, ["invoice"] = 1, ["smgs"] = 2 };
+        foreach (var group in groups)
+            group.Docs.Sort((a, b) => Order(a).CompareTo(Order(b)));
+
+        return groups;
+
+        int Order(DocumentItem d) => order.TryGetValue(d.Type, out var value) ? value : 9;
+    }
+
+    private static string Surname(DocumentItem document)
+    {
+        var customer = document.Field("customer");
+        if (customer.Length == 0) return "";
+        var match = Regex.Match(customer, @"[А-ЯЁа-яё\-]+");
+        return match.Success ? match.Value.ToLowerInvariant() : "";
+    }
+}
+
+/// <summary>Поиск дублей: по изображению страницы и по реквизитам.</summary>
+public static class DuplicateDetector
+{
+    public static void Mark(List<DocumentItem> documents)
+    {
+        var byHash = new Dictionary<string, string>();
+        var byKey = new Dictionary<string, string>();
+
+        foreach (var document in documents)
+        {
+            var target = document.Pages[0].ImagePath;
+            var hash = HashFile(target);
+
+            if (byHash.TryGetValue(hash, out var first))
+            {
+                document.DuplicateOf = first;
+                continue;
+            }
+
+            byHash[hash] = document.DocId;
+
+            if (document.Type != "unknown" && document.Field("number").Length > 0)
+            {
+                var key = string.Join("|", document.Type, document.Field("inn"),
+                    document.Field("number"), document.Field("date"));
+                if (byKey.TryGetValue(key, out var duplicate))
+                {
+                    document.DuplicateOf = duplicate;
+                    continue;
+                }
+
+                byKey[key] = document.DocId;
+            }
+        }
+    }
+
+    private static string HashFile(string path)
+    {
+        using var sha = SHA256.Create();
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(sha.ComputeHash(stream));
+    }
+}
+
+/// <summary>Имена выходных файлов по шаблонам.</summary>
+public static class NameBuilder
+{
+    private static readonly Regex Invalid = new(@"[\\/:*?""<>|\r\n\t]", RegexOptions.Compiled);
+
+    public static string Build(DocumentGroup group, RulesConfig rules)
+    {
+        var document = Primary(group.Docs);
+        var templates = rules.Naming.Templates;
+        var template = templates.TryGetValue(document.Type, out var specific)
+            ? specific
+            : templates.TryGetValue("default", out var fallback) ? fallback : "{type} {number}";
+
+        var values = new Dictionary<string, string>(document.Fields)
+        {
+            ["type"] = document.Field("title").Length > 0 ? document.Field("title") : document.Type,
+            ["customer"] = document.Field("customer").Length > 0 ? document.Field("customer") : "Без заказчика",
+        };
+
+        var name = Render(template, values);
+        if (name.Length == 0) name = "Документ " + document.DocId;
+        return Sanitize(name);
+    }
+
+    public static string Render(string template, IReadOnlyDictionary<string, string> values)
+    {
+        var result = Regex.Replace(template, @"\{(\w+)\}",
+            m => values.TryGetValue(m.Groups[1].Value, out var value) ? value : "");
+        return Cleanup(result);
+    }
+
+    public static string Sanitize(string name)
+    {
+        name = Invalid.Replace(name, "-");
+        name = Regex.Replace(name, @"\s+", " ").Trim(' ', '.');
+        name = Regex.Replace(name, @"-{2,}", "-");
+        return name[..Math.Min(150, name.Length)];
+    }
+
+    private static string Cleanup(string text)
+    {
+        text = Regex.Replace(text, @"\s+", " ");
+        text = Regex.Replace(text, @"(\s*—\s*)+", " — ");
+        text = Regex.Replace(text, @"\s+от\s*$", "");
+        text = text.Trim(' ', '.', ',', '-', '—');
+        return text.Trim();
+    }
+
+    private static DocumentItem Primary(IEnumerable<DocumentItem> documents)
+    {
+        var list = documents.ToList();
+        foreach (var type in new[] { "act", "invoice", "smgs" })
+        {
+            var found = list.FirstOrDefault(d => d.Type == type);
+            if (found != null) return found;
+        }
+
+        return list[0];
+    }
+
+    public static string UniquePath(string folder, string fileName)
+    {
+        Directory.CreateDirectory(folder);
+        var baseName = fileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
+            ? fileName[..^4] : fileName;
+        var candidate = Path.Combine(folder, baseName + ".pdf");
+        var counter = 2;
+        while (File.Exists(candidate))
+            candidate = Path.Combine(folder, $"{baseName} ({counter++}).pdf");
+        return candidate;
+    }
+}

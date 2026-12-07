@@ -1,0 +1,344 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using DocSorter.Core;
+using Microsoft.Win32;
+
+namespace DocSorter.App;
+
+public partial class MainWindow : Window
+{
+    private readonly ObservableCollection<ResultRow> _rows = new();
+    private CancellationTokenSource? _cancellation;
+    private PipelineResult? _result;
+    private readonly string _settingsPath;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        ResultsGrid.ItemsSource = _rows;
+
+        _settingsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DocSorter", "settings.json");
+        LoadSettings();
+    }
+
+    private void LoadSettings()
+    {
+        try
+        {
+            if (!File.Exists(_settingsPath)) return;
+            var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(_settingsPath));
+            if (settings == null) return;
+            InputBox.Text = settings.Input ?? "";
+            OutputBox.Text = settings.Output ?? "";
+            SplitBox.IsChecked = settings.Split;
+        }
+        catch (Exception)
+        {
+            // настройки не критичны
+        }
+    }
+
+    private void SaveSettings()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
+            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(new Settings
+            {
+                Input = InputBox.Text,
+                Output = OutputBox.Text,
+                Split = SplitBox.IsChecked == true,
+                Cou = CouBox.Text,
+                Theme = ThemeBox.SelectedIndex == 1 ? "dark" : "light",
+            }, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception)
+        {
+            // настройки не критичны
+        }
+    }
+
+    private void PickInput_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "Папка со сканами" };
+        if (dialog.ShowDialog() != true) return;
+        InputBox.Text = dialog.FolderName;
+    }
+
+    private void Theme_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        ApplyTheme(ThemeBox.SelectedIndex == 1);
+        SaveSettings();
+    }
+
+    private void ApplyTheme(bool dark)
+    {
+        var palette = dark
+            ? new Dictionary<string, string>
+            {
+                ["WindowBg"] = "#1E1E1E", ["WindowFg"] = "#EEEEEE",
+                ["InputBg"] = "#2D2D30", ["InputFg"] = "#EEEEEE",
+                ["GridBg"] = "#252526", ["GridAlt"] = "#2D2D30", ["GridFg"] = "#EEEEEE",
+                ["PanelBg"] = "#2D2D30",
+            }
+            : new Dictionary<string, string>
+            {
+                ["WindowBg"] = "#FFFFFF", ["WindowFg"] = "#1A1A1A",
+                ["InputBg"] = "#FFFFFF", ["InputFg"] = "#1A1A1A",
+                ["GridBg"] = "#FFFFFF", ["GridAlt"] = "#F7F7F7", ["GridFg"] = "#1A1A1A",
+                ["PanelBg"] = "#F2F2F2",
+            };
+
+        var converter = new System.Windows.Media.BrushConverter();
+        foreach (var (key, color) in palette)
+        {
+            Application.Current.Resources[key] =
+                converter.ConvertFromString(color) as System.Windows.Media.Brush;
+        }
+    }
+
+    private void PickCou_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Файл КОУ (Excel или CSV)",
+            Filter = "Таблицы (*.xlsx;*.xlsm;*.csv)|*.xlsx;*.xlsm;*.csv|Все файлы (*.*)|*.*",
+        };
+        if (dialog.ShowDialog() == true) CouBox.Text = dialog.FileName;
+    }
+
+    private void PickOutput_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "Куда складывать результат" };
+        if (dialog.ShowDialog() != true) return;
+
+        if (!Pipeline.TryPrepareOutput(dialog.FolderName, out _))
+        {
+            MessageBox.Show(this,
+                $"В папку «{dialog.FolderName}» нет прав на запись.\n\n" +
+                "Причина обычно одна: включён контроль приложений Windows " +
+                "(Smart App Control) или антивирус — они не дают неподписанной программе " +
+                "писать в «Документы», «Изображения» и на «Рабочий стол».\n\n" +
+                "Выберите папку вне этих мест — например, рядом с программой " +
+                "или на диске D:.",
+                "DocSorter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        OutputBox.Text = dialog.FolderName;
+    }
+
+    private async void Run_Click(object sender, RoutedEventArgs e)
+    {
+        var input = InputBox.Text.Trim();
+        if (input.Length == 0 || !Directory.Exists(input))
+        {
+            MessageBox.Show(this, "Выберите папку со сканами", "DocSorter",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var requested = OutputBox.Text.Trim();
+        if (requested.Length == 0) requested = Path.Combine(AppContext.BaseDirectory, "Результат");
+
+        var output = ResolveWritableOutput(requested);
+        if (output == null) return;
+        if (!string.Equals(output, requested, StringComparison.OrdinalIgnoreCase))
+        {
+            OutputBox.Text = output;
+            Log($"Папка «{requested}» недоступна для записи — результат будет в «{output}»");
+        }
+
+        SaveSettings();
+        _rows.Clear();
+        LogBox.Clear();
+        _result = null;
+        OpenFolderButton.IsEnabled = false;
+        OpenRegistryButton.IsEnabled = false;
+        OpenReviewButton.IsEnabled = false;
+        RunButton.IsEnabled = false;
+        StopButton.IsEnabled = true;
+        Progress.Value = 0;
+
+        _cancellation = new CancellationTokenSource();
+        var progress = new Progress<PipelineProgress>(OnProgress);
+
+        try
+        {
+            var pipeline = new Pipeline();
+            var result = await pipeline.RunAsync(
+                new PipelineOptions(input, output, SplitBox.IsChecked == true,
+                    Mode: ModeBox.SelectedIndex switch
+                    {
+                        1 => OutputMode.Single,
+                        2 => OutputMode.Pairs,
+                        3 => OutputMode.ByCou,
+                        4 => OutputMode.SortByType,
+                        _ => OutputMode.Sets,
+                    },
+                    CouPath: CouBox.Text.Trim().Length > 0 ? CouBox.Text.Trim() : null),
+                progress, _cancellation.Token);
+
+            _result = result;
+            ShowResult(result);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Остановлено";
+            Log("Остановлено пользователем");
+        }
+        catch (Exception exception)
+        {
+            StatusText.Text = "Ошибка";
+            Log("Ошибка: " + exception.Message);
+            MessageBox.Show(this, exception.Message, "DocSorter", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            RunButton.IsEnabled = true;
+            StopButton.IsEnabled = false;
+            _cancellation?.Dispose();
+            _cancellation = null;
+        }
+    }
+
+    /// <summary>Ищет первую папку, в которую реально можно писать.</summary>
+    /// <summary>Использует выбранную папку; если писать нельзя — спрашивает про запасную.</summary>
+    private string? ResolveWritableOutput(string preferred)
+    {
+        if (Pipeline.TryPrepareOutput(preferred, out _)) return preferred;
+
+        var fallbacks = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "Результат"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DocSorter", "Результат"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DocSorter", "Результат"),
+        };
+
+        var fallback = fallbacks
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(candidate => Pipeline.TryPrepareOutput(candidate, out _));
+
+        if (fallback == null)
+        {
+            MessageBox.Show(this,
+                "Ни в одну папку не удалось записать результат.\n\n" +
+                "Выберите в поле «Куда» обычную папку, например D:\\Документы.",
+                "DocSorter", MessageBoxButton.OK, MessageBoxImage.Error);
+            return null;
+        }
+
+        MessageBox.Show(this,
+            $"В папку «{preferred}» записать не удалось (нет прав).\n\n" +
+            $"Результат будет сохранён в «{fallback}».",
+            "DocSorter", MessageBoxButton.OK, MessageBoxImage.Information);
+        return fallback;
+    }
+
+    private void OnProgress(PipelineProgress progress)
+    {
+        if (progress.Total > 0)
+        {
+            Progress.Maximum = progress.Total;
+            Progress.Value = progress.Done;
+        }
+
+        StatusText.Text = $"{progress.Message} ({progress.Done}/{progress.Total})";
+        if (progress.Stage is "render" or "ocr")
+            Log(progress.Message);
+    }
+
+    private void ShowResult(PipelineResult result)
+    {
+        foreach (var item in result.Items)
+        {
+            var document = item.Docs.First();
+            _rows.Add(new ResultRow
+            {
+                FileName = item.FileName,
+                Type = document.Field("title").Length > 0 ? document.Field("title") : document.Type,
+                Customer = document.Field("customer"),
+                Number = document.Field("number"),
+                Date = document.Field("date"),
+                Status = StatusLabel(item.Status),
+                Note = item.Note,
+            });
+        }
+
+        StatusText.Text = $"Готово: {result.Items.Count} докум., " +
+                          $"готово {result.Count(ItemStatus.Ok)}, " +
+                          $"проверить {result.Count(ItemStatus.Review)}, " +
+                          $"неполные {result.Count(ItemStatus.Incomplete)}";
+
+        Log($"Файлов: {result.FilesTotal}, страниц: {result.PagesTotal}, документов: {result.Items.Count}");
+        foreach (var error in result.Errors) Log("Ошибка: " + error);
+
+        OpenFolderButton.IsEnabled = Directory.Exists(result.OutputDir);
+        OpenRegistryButton.IsEnabled = result.RegistryPath != null && File.Exists(result.RegistryPath);
+        OpenReviewButton.IsEnabled = result.ReviewPath != null && File.Exists(result.ReviewPath);
+        Progress.Value = Progress.Maximum;
+    }
+
+    private static string StatusLabel(ItemStatus status) => status switch
+    {
+        ItemStatus.Ok => "готово",
+        ItemStatus.Review => "проверить",
+        ItemStatus.Incomplete => "неполный",
+        ItemStatus.Duplicate => "дубль",
+        _ => "ошибка",
+    };
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
+    {
+        _cancellation?.Cancel();
+        StatusText.Text = "Останавливаю…";
+    }
+
+    private void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_result != null && Directory.Exists(_result.OutputDir))
+            Process.Start("explorer.exe", $"\"{_result.OutputDir}\"");
+    }
+
+    private void OpenReview_Click(object sender, RoutedEventArgs e)
+    {
+        if (_result?.ReviewPath is { } path && File.Exists(path))
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+    }
+
+    private void OpenRegistry_Click(object sender, RoutedEventArgs e)
+    {
+        if (_result?.RegistryPath is { } path && File.Exists(path))
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+    }
+
+    private void Log(string message)
+    {
+        LogBox.AppendText(message + Environment.NewLine);
+        LogBox.ScrollToEnd();
+    }
+
+    private sealed class Settings
+    {
+        public string? Input { get; set; }
+        public string? Output { get; set; }
+        public bool Split { get; set; }
+        public string? Cou { get; set; }
+        public string? Theme { get; set; }
+    }
+}
+
+public sealed class ResultRow
+{
+    public string FileName { get; init; } = "";
+    public string Type { get; init; } = "";
+    public string Customer { get; init; } = "";
+    public string Number { get; init; } = "";
+    public string Date { get; init; } = "";
+    public string Status { get; init; } = "";
+    public string Note { get; init; } = "";
+}

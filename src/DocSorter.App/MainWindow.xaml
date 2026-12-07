@@ -1,0 +1,108 @@
+<Window x:Class="DocSorter.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DocSorter — сортировка документов"
+        Height="760" Width="1180" MinHeight="560" MinWidth="900"
+        WindowStartupLocation="CenterScreen"
+        FontSize="13" Background="{DynamicResource WindowBg}" Foreground="{DynamicResource WindowFg}">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Папки -->
+        <GroupBox Grid.Row="0" Header="Папки" Padding="8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Откуда:" VerticalAlignment="Center" Margin="0,0,8,6" />
+                <TextBox Grid.Row="0" Grid.Column="1" x:Name="InputBox" Margin="0,0,8,6" />
+                <Button Grid.Row="0" Grid.Column="2" Content="Выбрать…" Click="PickInput_Click" Margin="0,0,0,6" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Куда:" VerticalAlignment="Center" Margin="0,0,8,6" />
+                <TextBox Grid.Row="1" Grid.Column="1" x:Name="OutputBox" Margin="0,0,8,6" />
+                <Button Grid.Row="1" Grid.Column="2" Content="Выбрать…" Click="PickOutput_Click" Margin="0,0,0,6" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Реестр:" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Grid.Row="2" Grid.Column="1" x:Name="CouBox" Margin="0,0,8,0" />
+                <Button Grid.Row="2" Grid.Column="2" Content="Выбрать…" Click="PickCou_Click" />
+            </Grid>
+        </GroupBox>
+
+        <!-- Управление -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,6">
+            <Button x:Name="RunButton" Content="Разобрать" Click="Run_Click"
+                    Background="#1F4E78" Foreground="White" FontWeight="SemiBold" />
+            <Button x:Name="StopButton" Content="Остановить" Click="Stop_Click" IsEnabled="False" />
+            <TextBlock Text="Режим:" VerticalAlignment="Center" Margin="16,0,6,0" />
+            <ComboBox x:Name="ModeBox" Width="330" VerticalAlignment="Center" SelectedIndex="0">
+                <ComboBoxItem Content="Комплекты: акт + счёт-фактура по заказчикам" />
+                <ComboBoxItem Content="Один PDF: склеить все страницы подряд" />
+                <ComboBoxItem Content="Пары: основной лист + оборот (2 стр.)" />
+                <ComboBoxItem Content="По КОУ: папки по собственникам контейнеров" />
+                <ComboBoxItem Content="Сортировка по типам: разложить по папкам" />
+            </ComboBox>
+            <CheckBox x:Name="SplitBox" Content="Делить блоки"
+                      VerticalAlignment="Center" Margin="16,0,0,8" />
+            <TextBlock Text="Тема:" VerticalAlignment="Center" Margin="16,0,6,0" />
+            <ComboBox x:Name="ThemeBox" Width="120" VerticalAlignment="Center" SelectedIndex="0"
+                      SelectionChanged="Theme_Changed">
+                <ComboBoxItem Content="Светлая" />
+                <ComboBoxItem Content="Тёмная" />
+            </ComboBox>
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Margin="0,0,0,8">
+            <ProgressBar x:Name="Progress" Height="8" />
+            <TextBlock x:Name="StatusText" Text="Готов к работе" Margin="0,6,0,0" Foreground="#555" />
+        </StackPanel>
+
+        <!-- Результаты и журнал -->
+        <Grid Grid.Row="3">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="2*" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <DataGrid Grid.Row="0" x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                      CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                      AlternatingRowBackground="#F7F7F7" RowHeight="26">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Файл" Binding="{Binding FileName}" Width="2.2*" />
+                    <DataGridTextColumn Header="Тип" Binding="{Binding Type}" Width="130" />
+                    <DataGridTextColumn Header="Заказчик" Binding="{Binding Customer}" Width="1.6*" />
+                    <DataGridTextColumn Header="Номер" Binding="{Binding Number}" Width="90" />
+                    <DataGridTextColumn Header="Дата" Binding="{Binding Date}" Width="90" />
+                    <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="90" />
+                    <DataGridTextColumn Header="Комментарий" Binding="{Binding Note}" Width="1.4*" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBox Grid.Row="1" x:Name="LogBox" Margin="0,8,0,0" IsReadOnly="True"
+                     VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" />
+        </Grid>
+
+        <Grid Grid.Row="4" Margin="0,10,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <Button x:Name="OpenFolderButton" Content="Открыть папку" Click="OpenFolder_Click" IsEnabled="False" />
+                <Button x:Name="OpenRegistryButton" Content="Открыть реестр" Click="OpenRegistry_Click" IsEnabled="False" />
+                <Button x:Name="OpenReviewButton" Content="Открыть review.csv" Click="OpenReview_Click" IsEnabled="False" />
+            </StackPanel>
+            <TextBlock Text="© Svetliak" HorizontalAlignment="Right" VerticalAlignment="Center"
+                       FontSize="12" Opacity="0.7" />
+        </Grid>
+    </Grid>
+</Window>

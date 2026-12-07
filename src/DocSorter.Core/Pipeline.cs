@@ -1,0 +1,700 @@
+namespace DocSorter.Core;
+
+public enum OutputMode
+{
+    Sets,     // комплекты по заказчикам
+    Single,   // всё в один PDF
+    Pairs,    // делить на пары: основной лист + оборот
+    ByCou,    // раскладывать по папкам собственников из КОУ
+    SortByType, // просто разложить по папкам типов
+}
+
+public sealed record PipelineOptions(
+    string InputDir,
+    string OutputDir,
+    bool Split = false,
+    bool DryRun = false,
+    string? RulesPath = null,
+    OutputMode Mode = OutputMode.Sets,
+    string? CouPath = null)
+{
+    public bool MergeAll => Mode == OutputMode.Single;
+}
+
+public sealed record PipelineProgress(string Stage, int Done, int Total, string Message);
+
+/// <summary>Оркестратор: папка со сканами → комплекты, реестр, отчёт.</summary>
+public sealed class Pipeline
+{
+    private static readonly HashSet<string> SkipFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Результат", "По заказчикам", "Страницы",
+    };
+
+    private static readonly Dictionary<string, string> TypeFolders = new()
+    {
+        ["act"] = "Акты",
+        ["invoice"] = "Счета-фактуры",
+        ["smgs"] = "СМГС",
+    };
+
+    public string RulesPath { get; set; } = DefaultRulesPath();
+
+    public static string DefaultRulesPath()
+    {
+        var local = Path.Combine(AppContext.BaseDirectory, "rules.yaml");
+        if (File.Exists(local)) return local;
+
+        var current = Path.Combine(Directory.GetCurrentDirectory(), "rules.yaml");
+        if (File.Exists(current)) return current;
+
+        // запуск из bin/Debug: поднимаемся к корню решения
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, "rules.yaml");
+            if (File.Exists(candidate)) return candidate;
+            dir = dir.Parent;
+        }
+
+        return local;
+    }
+
+    public async Task<PipelineResult> RunAsync(
+        PipelineOptions options,
+        IProgress<PipelineProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var started = DateTime.UtcNow;
+        var rules = RulesConfig.Load(options.RulesPath ?? RulesPath);
+        var sourceDir = new DirectoryInfo(options.InputDir);
+        if (!sourceDir.Exists) throw new DirectoryNotFoundException($"Нет папки: {options.InputDir}");
+
+        var outputDir = options.OutputDir;
+        var result = new PipelineResult { OutputDir = outputDir };
+
+        var pdfs = EnumeratePdfs(sourceDir, outputDir);
+        result.FilesTotal = pdfs.Count;
+        if (pdfs.Count == 0)
+        {
+            result.Errors.Add("В папке нет PDF");
+            return result;
+        }
+
+        var temp = CreateTempDirectory();
+        Directory.CreateDirectory(temp);
+
+        try
+        {
+            var ocr = new OcrService(rules.Ocr, CacheDirectory());
+            var allPages = new List<PageRef>();
+            var done = 0;
+
+            foreach (var pdf in pdfs)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report(new PipelineProgress("render", done, pdfs.Count, Path.GetFileName(pdf)));
+                try
+                {
+                    var pages = await ocr.ProcessPdfAsync(pdf, temp,
+                        new Progress<string>(message => progress?.Report(
+                            new PipelineProgress("ocr", done, pdfs.Count, message))), cancellationToken);
+
+                    foreach (var page in pages)
+                    {
+                        PageClassifier.Classify(page, rules);
+                        allPages.Add(page);
+                    }
+
+                    done++;
+                }
+                catch (Exception exception)
+                {
+                    result.Errors.Add($"{Path.GetFileName(pdf)}: {exception}");
+                }
+            }
+
+            result.PagesTotal = allPages.Count;
+            progress?.Report(new PipelineProgress("extract", 0, allPages.Count, "разбор полей"));
+
+            var documents = DocumentAssembler.Assemble(allPages, options.Split, rules);
+            for (var i = 0; i < documents.Count; i++)
+            {
+                documents[i].DocId = $"D{i + 1:0000}";
+                FieldExtractor.Extract(documents[i], rules);
+            }
+
+            DuplicateDetector.Mark(documents);
+            var groups = GroupBuilder.Build(documents, rules);
+
+            var items = new List<ResultItem>();
+            foreach (var group in groups)
+            {
+                var item = new ResultItem { Group = group, FileName = NameBuilder.Build(group, rules) };
+                ApplyStatus(item, rules);
+                items.Add(item);
+            }
+
+            if (options.Mode == OutputMode.ByCou)
+            {
+                if (string.IsNullOrWhiteSpace(options.CouPath))
+                    throw new InvalidOperationException("Не выбран файл КОУ");
+
+                var cou = CouRegistry.Load(options.CouPath!);
+
+                if (!options.DryRun && !TryPrepareOutput(outputDir, out var couAccessError))
+                {
+                    result.Errors.Add(couAccessError);
+                    result.ElapsedSeconds = (DateTime.UtcNow - started).TotalSeconds;
+                    return result;
+                }
+
+                var couItems = new List<ResultItem>();
+                for (var i = 0; i < documents.Count; i++)
+                {
+                    var document = documents[i];
+                    var container = document.Field("container");
+                    var owner = container.Length > 0 && cou.TryGetValue(container, out var found)
+                        ? found
+                        : "Не найдено в КОУ";
+
+                    document.Fields["owner"] = owner;
+
+                    var group = new DocumentGroup { Key = document.DocId };
+                    group.Docs.Add(document);
+
+                    var item = new ResultItem
+                    {
+                        Group = group,
+                        FileName = NameBuilder.Build(group, rules),
+                        Status = ItemStatus.Ok,
+                        Note = $"собственник: {owner}",
+                    };
+
+                    if (!options.DryRun)
+                    {
+                        try
+                        {
+                            var folder = Path.Combine(outputDir, NameBuilder.Sanitize(owner));
+                            item.OutputPath = NameBuilder.UniquePath(folder, item.FileName);
+                            item.FileName = Path.GetFileName(item.OutputPath);
+                            PdfMerger.Merge(new[] { document }, item.OutputPath);
+                        }
+                        catch (Exception exception)
+                        {
+                            item.Status = ItemStatus.Error;
+                            item.Note = exception.Message;
+                            result.Errors.Add($"{item.FileName}: {exception.Message}");
+                        }
+                    }
+
+                    couItems.Add(item);
+                }
+
+                if (!options.DryRun)
+                {
+                    result.ManifestPath = Path.Combine(outputDir, "manifest.csv");
+                    result.ReviewPath = Path.Combine(outputDir, "review.csv");
+                    result.RegistryPath = Path.Combine(outputDir, "Реестр.xlsx");
+                    ManifestWriter.WriteManifest(result.ManifestPath, couItems);
+                    ManifestWriter.WriteReview(result.ReviewPath, couItems);
+                    ExcelRegistry.Write(result.RegistryPath, couItems, new Dictionary<string, string>
+                    {
+                        ["files"] = result.FilesTotal.ToString(),
+                        ["pages"] = result.PagesTotal.ToString(),
+                        ["elapsed"] = (DateTime.UtcNow - started).TotalSeconds.ToString("0.0"),
+                        ["finished"] = DateTime.Now.ToString("dd.MM.yyyy HH:mm"),
+                        ["rules"] = Path.GetFileName(rules.SourcePath),
+                    });
+                }
+
+                result.Items.AddRange(couItems);
+                result.ElapsedSeconds = (DateTime.UtcNow - started).TotalSeconds;
+                return result;
+            }
+
+            if (options.Mode == OutputMode.SortByType)
+            {
+                if (!options.DryRun && !TryPrepareOutput(outputDir, out var sortAccessError))
+                {
+                    result.Errors.Add(sortAccessError);
+                    result.ElapsedSeconds = (DateTime.UtcNow - started).TotalSeconds;
+                    return result;
+                }
+
+                var sortFolders = new Dictionary<string, string>
+                {
+                    ["act"] = "Акты",
+                    ["invoice"] = "Счета-фактуры",
+                    ["smgs"] = "СМГС",
+                    ["gu27"] = "ГУ-27",
+                    ["konosament"] = "Коносаменты",
+                };
+
+                var sortItems = new List<ResultItem>();
+                foreach (var document in documents)
+                {
+                    var group = new DocumentGroup { Key = document.DocId };
+                    group.Docs.Add(document);
+
+                    var item = new ResultItem
+                    {
+                        Group = group,
+                        FileName = NameBuilder.Build(group, rules),
+                        Status = ItemStatus.Ok,
+                    };
+
+                    if (!options.DryRun)
+                    {
+                        try
+                        {
+                            var folderName = sortFolders.TryGetValue(document.Type, out var known)
+                                ? known : "Прочее";
+                            var folder = Path.Combine(outputDir, folderName);
+                            item.OutputPath = NameBuilder.UniquePath(folder, item.FileName);
+                            item.FileName = Path.GetFileName(item.OutputPath);
+                            PdfMerger.Merge(new[] { document }, item.OutputPath);
+                        }
+                        catch (Exception exception)
+                        {
+                            item.Status = ItemStatus.Error;
+                            item.Note = exception.Message;
+                            result.Errors.Add($"{item.FileName}: {exception.Message}");
+                        }
+                    }
+
+                    sortItems.Add(item);
+                }
+
+                if (!options.DryRun)
+                {
+                    result.ManifestPath = Path.Combine(outputDir, "manifest.csv");
+                    result.ReviewPath = Path.Combine(outputDir, "review.csv");
+                    result.RegistryPath = Path.Combine(outputDir, "Реестр.xlsx");
+                    ManifestWriter.WriteManifest(result.ManifestPath, sortItems);
+                    ManifestWriter.WriteReview(result.ReviewPath, sortItems);
+                    ExcelRegistry.Write(result.RegistryPath, sortItems, new Dictionary<string, string>
+                    {
+                        ["files"] = result.FilesTotal.ToString(),
+                        ["pages"] = result.PagesTotal.ToString(),
+                        ["elapsed"] = (DateTime.UtcNow - started).TotalSeconds.ToString("0.0"),
+                        ["finished"] = DateTime.Now.ToString("dd.MM.yyyy HH:mm"),
+                        ["rules"] = Path.GetFileName(rules.SourcePath),
+                    });
+                }
+
+                result.Items.AddRange(sortItems);
+                result.ElapsedSeconds = (DateTime.UtcNow - started).TotalSeconds;
+                return result;
+            }
+
+            if (options.Mode == OutputMode.Pairs)
+            {
+                if (!options.DryRun && !TryPrepareOutput(outputDir, out var pairsAccessError))
+                {
+                    result.Errors.Add(pairsAccessError);
+                    result.ElapsedSeconds = (DateTime.UtcNow - started).TotalSeconds;
+                    return result;
+                }
+
+                var pairTimes = allPages
+                    .Select(p => p.SourcePath)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(path => path,
+                        path => File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue,
+                        StringComparer.OrdinalIgnoreCase);
+
+                var pairPages = allPages
+                    .Where(p => p.Type != "blank")
+                    .OrderBy(p => pairTimes.GetValueOrDefault(p.SourcePath, DateTime.MinValue))
+                    .ThenBy(p => p.Index)
+                    .ToList();
+
+                var pairItems = new List<ResultItem>();
+                var pairNumber = 1;
+
+                foreach (var chunk in SplitIntoPairs(pairPages))
+                {
+                    var document = new DocumentItem { Type = chunk[0].Type, DocId = $"P{pairNumber:000}" };
+                    document.Pages.AddRange(chunk);
+                    FieldExtractor.Extract(document, rules);
+                    document.Fields["title"] = "СМГС";
+
+                    var group = new DocumentGroup { Key = $"pairs:{pairNumber}" };
+                    group.Docs.Add(document);
+
+                    var item = new ResultItem
+                    {
+                        Group = group,
+                        FileName = $"{pairNumber:000} {NameBuilder.Build(group, rules)}",
+                        Status = ItemStatus.Ok,
+                        Note = chunk.Any(p => p.HasStamp) ? "печать: есть" : "печать: нет",
+                    };
+
+                    if (!options.DryRun)
+                    {
+                        try
+                        {
+                            item.OutputPath = NameBuilder.UniquePath(outputDir, item.FileName);
+                            item.FileName = Path.GetFileName(item.OutputPath);
+                            PdfMerger.Merge(new[] { document }, item.OutputPath);
+                        }
+                        catch (Exception exception)
+                        {
+                            item.Status = ItemStatus.Error;
+                            item.Note = exception.Message;
+                            result.Errors.Add($"{item.FileName}: {exception.Message}");
+                        }
+                    }
+
+                    pairItems.Add(item);
+                    pairNumber++;
+                }
+
+                if (!options.DryRun)
+                {
+                    result.ManifestPath = Path.Combine(outputDir, "manifest.csv");
+                    result.ReviewPath = Path.Combine(outputDir, "review.csv");
+                    result.RegistryPath = Path.Combine(outputDir, "Реестр.xlsx");
+                    ManifestWriter.WriteManifest(result.ManifestPath, pairItems);
+                    ManifestWriter.WriteReview(result.ReviewPath, pairItems);
+                    ExcelRegistry.Write(result.RegistryPath, pairItems, new Dictionary<string, string>
+                    {
+                        ["files"] = result.FilesTotal.ToString(),
+                        ["pages"] = result.PagesTotal.ToString(),
+                        ["elapsed"] = (DateTime.UtcNow - started).TotalSeconds.ToString("0.0"),
+                        ["finished"] = DateTime.Now.ToString("dd.MM.yyyy HH:mm"),
+                        ["rules"] = Path.GetFileName(rules.SourcePath),
+                    });
+                }
+
+                result.Items.AddRange(pairItems);
+                result.ElapsedSeconds = (DateTime.UtcNow - started).TotalSeconds;
+                return result;
+            }
+
+            if (options.MergeAll)
+            {
+                if (!options.DryRun && !TryPrepareOutput(outputDir, out var mergeAccessError))
+                {
+                    result.Errors.Add(mergeAccessError);
+                    result.ElapsedSeconds = (DateTime.UtcNow - started).TotalSeconds;
+                    return result;
+                }
+
+                var fileTimes = allPages
+                    .Select(p => p.SourcePath)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(path => path,
+                        path => File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue,
+                        StringComparer.OrdinalIgnoreCase);
+
+                var ordered = allPages
+                    .Where(p => p.Type != "blank")
+                    .OrderBy(p => fileTimes.GetValueOrDefault(p.SourcePath, DateTime.MinValue))
+                    .ThenBy(p => p.Index)
+                    .ToList();
+
+                var single = new DocumentItem { Type = "merged", DocId = "M0001" };
+                single.Pages.AddRange(ordered);
+                single.Fields["title"] = "Документ";
+                single.Fields["number"] = "";
+                single.Fields["customer"] = "";
+                single.Fields["inn"] = "";
+                single.Fields["date"] = "";
+
+                var mergedGroup = new DocumentGroup { Key = "merged" };
+                mergedGroup.Docs.Add(single);
+
+                if (!options.DryRun && ordered.Count > 0)
+                {
+                    Directory.CreateDirectory(outputDir);
+                    var fileName = $"Документ_{DateTime.Now:yyyy-MM-dd_HHmm}.pdf";
+                    var target = NameBuilder.UniquePath(outputDir, fileName);
+                    PdfMerger.Merge(new[] { single }, target);
+
+                    result.Items.Add(new ResultItem
+                    {
+                        Group = mergedGroup,
+                        FileName = Path.GetFileName(target),
+                        Status = ItemStatus.Ok,
+                        OutputPath = target,
+                        Note = $"страниц: {ordered.Count}",
+                    });
+                }
+
+                if (!options.DryRun)
+                {
+                    result.ManifestPath = Path.Combine(outputDir, "manifest.csv");
+                    result.ReviewPath = Path.Combine(outputDir, "review.csv");
+                    result.RegistryPath = Path.Combine(outputDir, "Реестр.xlsx");
+
+                    foreach (var document in documents) document.DocId = document.DocId;
+                    ManifestWriter.WriteManifest(result.ManifestPath, result.Items);
+                    ManifestWriter.WriteReview(result.ReviewPath, result.Items);
+                    ExcelRegistry.Write(result.RegistryPath, result.Items, new Dictionary<string, string>
+                    {
+                        ["files"] = result.FilesTotal.ToString(),
+                        ["pages"] = result.PagesTotal.ToString(),
+                        ["elapsed"] = (DateTime.UtcNow - started).TotalSeconds.ToString("0.0"),
+                        ["finished"] = DateTime.Now.ToString("dd.MM.yyyy HH:mm"),
+                        ["rules"] = Path.GetFileName(rules.SourcePath),
+                    });
+                }
+
+                result.ElapsedSeconds = (DateTime.UtcNow - started).TotalSeconds;
+                return result;
+            }
+
+            if (!options.DryRun)
+            {
+                if (!TryPrepareOutput(outputDir, out var accessError))
+                {
+                    result.Errors.Add(accessError);
+                    result.Items.AddRange(items);
+                    result.ElapsedSeconds = (DateTime.UtcNow - started).TotalSeconds;
+                    return result;
+                }
+
+                if (rules.Output.Structure == "by_type")
+                {
+                    foreach (var item in items.Where(i => i.Status != ItemStatus.Duplicate))
+                    {
+                        var live = item.Docs.Where(d => d.DuplicateOf == null).ToList();
+                        if (live.Count == 0) continue;
+                        try
+                        {
+                            var folder = Path.Combine(outputDir, TypeFolders.GetValueOrDefault(live[0].Type, "Прочее"));
+                            item.OutputPath = NameBuilder.UniquePath(folder, item.FileName);
+                            item.FileName = Path.GetFileName(item.OutputPath);
+                            PdfMerger.Merge(live, item.OutputPath);
+                        }
+                        catch (Exception exception)
+                        {
+                            item.Status = ItemStatus.Error;
+                            item.Note = exception.Message;
+                            result.Errors.Add($"{item.FileName}: {exception.Message}");
+                        }
+                    }
+                }
+                else
+                {
+                    Directory.CreateDirectory(outputDir);
+                    foreach (var item in items.Where(i => i.Status != ItemStatus.Duplicate))
+                    {
+                        var live = item.Docs.Where(d => d.DuplicateOf == null).ToList();
+                        if (live.Count == 0) continue;
+                        try
+                        {
+                            item.OutputPath = NameBuilder.UniquePath(outputDir, item.FileName);
+                            item.FileName = Path.GetFileName(item.OutputPath);
+                            PdfMerger.Merge(live, item.OutputPath);
+                        }
+                        catch (Exception exception)
+                        {
+                            item.Status = ItemStatus.Error;
+                            item.Note = exception.Message;
+                            result.Errors.Add($"{item.FileName}: {exception.Message}");
+                        }
+                    }
+                }
+
+                result.ManifestPath = Path.Combine(outputDir, "manifest.csv");
+                result.ReviewPath = Path.Combine(outputDir, "review.csv");
+                result.RegistryPath = Path.Combine(outputDir, "Реестр.xlsx");
+
+                ManifestWriter.WriteManifest(result.ManifestPath, items);
+                ManifestWriter.WriteReview(result.ReviewPath, items);
+                ExcelRegistry.Write(result.RegistryPath, items, new Dictionary<string, string>
+                {
+                    ["files"] = result.FilesTotal.ToString(),
+                    ["pages"] = result.PagesTotal.ToString(),
+                    ["elapsed"] = (DateTime.UtcNow - started).TotalSeconds.ToString("0.0"),
+                    ["finished"] = DateTime.Now.ToString("dd.MM.yyyy HH:mm"),
+                    ["rules"] = Path.GetFileName(rules.SourcePath),
+                });
+            }
+
+            result.Items.AddRange(items);
+            result.ElapsedSeconds = (DateTime.UtcNow - started).TotalSeconds;
+            return result;
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(temp, recursive: true);
+            }
+            catch (Exception)
+            {
+                // временная папка не критична
+            }
+        }
+    }
+
+
+    private static readonly System.Text.RegularExpressions.Regex TitleMarker =
+        new(@"оригинал\w*\s*накладн", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Делит страницы на пары «основной лист + оборот». Новая пара начинается там,
+    /// где снова встречается «Оригинал накладной»; если маркеров нет — по 2 страницы.
+    /// </summary>
+    public static List<List<PageRef>> SplitIntoPairs(IReadOnlyList<PageRef> pages)
+    {
+        var groups = new List<List<PageRef>>();
+        var current = new List<PageRef>();
+        var markers = 0;
+
+        foreach (var page in pages)
+        {
+            var hasMarker = TitleMarker.IsMatch(page.Text);
+            if (hasMarker) markers++;
+            if (hasMarker && current.Count > 0)
+            {
+                groups.Add(current);
+                current = new List<PageRef>();
+            }
+
+            current.Add(page);
+        }
+
+        if (current.Count > 0) groups.Add(current);
+
+        // ни одного маркера — работаем как раньше, по две страницы
+        if (markers == 0)
+        {
+            groups.Clear();
+            for (var start = 0; start < pages.Count; start += 2)
+                groups.Add(pages.Skip(start).Take(2).ToList());
+            return groups;
+        }
+
+        // страховка: если маркер не сработал, режем слишком длинные группы по две
+        var result = new List<List<PageRef>>();
+        foreach (var group in groups)
+        {
+            if (group.Count <= 2)
+            {
+                result.Add(group);
+                continue;
+            }
+
+            for (var start = 0; start < group.Count; start += 2)
+                result.Add(group.Skip(start).Take(2).ToList());
+        }
+
+        return result;
+    }
+
+    private static void ApplyStatus(ResultItem item, RulesConfig rules)
+    {
+        var pairs = rules.Grouping.Pairs;
+        var live = item.Docs.Where(d => d.DuplicateOf == null).ToList();
+        var duplicates = item.Docs.Where(d => d.DuplicateOf != null).ToList();
+        var present = live.Select(d => d.Type).ToHashSet();
+
+        if (live.Count == 0)
+        {
+            item.Status = ItemStatus.Duplicate;
+            item.Note = "дубль: " + duplicates[0].DuplicateOf;
+            return;
+        }
+
+        if (pairs.Any(present.Contains) && !pairs.All(present.Contains))
+        {
+            item.Status = ItemStatus.Incomplete;
+            item.Note = "нет: " + string.Join(", ", pairs.Except(present));
+        }
+        else if (live.Any(d => d.Issues.Count > 0))
+        {
+            item.Status = ItemStatus.Review;
+            item.Note = string.Join("; ", live.SelectMany(d => d.Issues).Distinct());
+        }
+        else
+        {
+            item.Status = ItemStatus.Ok;
+        }
+
+        if (duplicates.Count > 0)
+        {
+            var suffix = "лишний дубль: " + duplicates[0].DuplicateOf;
+            item.Note = item.Note.Length > 0 ? item.Note + "; " + suffix : suffix;
+        }
+    }
+
+    private static List<string> EnumeratePdfs(DirectoryInfo sourceDir, string outputDir)
+    {
+        var result = new List<string>();
+        foreach (var file in sourceDir.EnumerateFiles("*.pdf", SearchOption.AllDirectories))
+        {
+            if (file.FullName.StartsWith(outputDir, StringComparison.OrdinalIgnoreCase)) continue;
+
+            var relative = Path.GetRelativePath(sourceDir.FullName, file.FullName);
+            var parts = relative.Split(Path.DirectorySeparatorChar);
+            if (parts.Take(parts.Length - 1).Any(p => SkipFolders.Contains(p))) continue;
+
+            result.Add(file.FullName);
+        }
+
+        result.Sort(StringComparer.OrdinalIgnoreCase);
+        return result;
+    }
+
+    /// <summary>Проверяет, что в папку можно писать, и создаёт её при необходимости.</summary>
+    public static bool TryPrepareOutput(string path, out string error)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            var probe = Path.Combine(path, ".docsort-write-test");
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            error = "";
+            return true;
+        }
+        catch (Exception exception)
+        {
+            error = $"Нет прав на запись в папку «{path}»: {exception.Message}. " +
+                    "Обычно это Smart App Control или антивирус: неподписанной программе " +
+                    "запрещена запись в «Документы», «Изображения» и на «Рабочий стол». " +
+                    "Выберите папку вне этих мест — например, рядом с программой или на диске D:.";
+            return false;
+        }
+    }
+
+    private static string CreateTempDirectory()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DocSorter", "temp"),
+            Path.Combine(Environment.CurrentDirectory, ".docsort-temp"),
+            Path.Combine(Path.GetTempPath(), "DocSorter"),
+        };
+
+        foreach (var root in candidates)
+        {
+            try
+            {
+                Directory.CreateDirectory(root);
+                var path = Path.Combine(root, Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(path);
+                return path;
+            }
+            catch (Exception)
+            {
+                // пробуем следующую папку
+            }
+        }
+
+        throw new IOException("Не удалось создать временную папку");
+    }
+
+    private static string CacheDirectory()
+    {
+        var baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var path = Path.Combine(baseDir, "DocSorter", "ocr-cache");
+        Directory.CreateDirectory(path);
+        return path;
+    }
+}

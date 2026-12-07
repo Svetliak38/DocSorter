@@ -1,0 +1,325 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace DocSorter.Core;
+
+/// <summary>Проверка ИНН по контрольной сумме (10 и 12 цифр).</summary>
+public static class InnValidator
+{
+    private static readonly int[] W10 = { 2, 4, 10, 3, 5, 9, 4, 6, 8 };
+    private static readonly int[] W11 = { 7, 2, 4, 10, 3, 5, 9, 4, 6, 8 };
+    private static readonly int[] W12 = { 3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8 };
+
+    public static bool IsValid(string inn)
+    {
+        if (string.IsNullOrEmpty(inn) || !inn.All(char.IsDigit)) return false;
+        var d = inn.Select(c => c - '0').ToArray();
+
+        if (inn.Length == 10)
+            return Check(d, W10, 9) == d[9];
+
+        if (inn.Length == 12)
+            return Check(d, W11, 10) == d[10] && Check(d, W12, 11) == d[11];
+
+        return false;
+    }
+
+    private static int Check(int[] digits, int[] weights, int length)
+    {
+        var sum = 0;
+        for (var i = 0; i < length; i++) sum += digits[i] * weights[i];
+        return sum % 11 % 10;
+    }
+
+    public static string Find(string text, string sellerInn)
+    {
+        var candidates = new List<(bool IsTen, int Distance, string Value)>();
+        foreach (Match match in Regex.Matches(text, @"\b(\d{10,12})\b"))
+        {
+            var value = match.Groups[1].Value;
+            if (!IsValid(value) || value == sellerInn) continue;
+            candidates.Add((value.Length != 12, DistanceToKeyword(text, match.Index), value));
+        }
+
+        return candidates.Count == 0 ? "" : candidates.OrderBy(c => c.IsTen).ThenBy(c => c.Distance)
+            .First().Value;
+    }
+
+    private static int DistanceToKeyword(string text, int position)
+    {
+        var low = text.ToLowerInvariant();
+        var best = 10_000;
+        foreach (var keyword in new[] { "инн", "заказчик", "покупатель" })
+        {
+            var start = Math.Max(0, position - 300);
+            var index = low.LastIndexOf(keyword, Math.Min(position, low.Length - 1),
+                Math.Min(position, position - start) + 1, StringComparison.Ordinal);
+            if (index >= 0) best = Math.Min(best, position - index);
+        }
+
+        return best;
+    }
+}
+
+/// <summary>Даты в форматах 07.12.2026 и «7 декабря 2026 г.».</summary>
+public static class Dates
+{
+    private static readonly Dictionary<string, int> Months = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["января"] = 1, ["февраля"] = 2, ["марта"] = 3, ["апреля"] = 4, ["мая"] = 5, ["июня"] = 6,
+        ["июля"] = 7, ["августа"] = 8, ["сентября"] = 9, ["октября"] = 10, ["ноября"] = 11, ["декабря"] = 12,
+    };
+
+    public const string Pattern = @"(\d{1,2}\s+[а-яё]+\s+\d{4}\s*г?\.?|\d{1,2}\.\d{2}\.\d{2,4})";
+
+    public static string Normalize(string raw)
+    {
+        var value = raw.Trim().ToLowerInvariant().Replace("г.", "").Replace("г", "").Trim(' ', '.', ',');
+        var numeric = Regex.Match(value, @"^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$");
+        if (numeric.Success)
+        {
+            var day = int.Parse(numeric.Groups[1].Value);
+            var month = int.Parse(numeric.Groups[2].Value);
+            var year = numeric.Groups[3].Value;
+            if (year.Length == 2) year = "20" + year;
+            return $"{day:00}.{month:00}.{year}";
+        }
+
+        var words = Regex.Match(value, @"^(\d{1,2})\s+([а-яё]+)\s+(\d{4})$");
+        if (words.Success && Months.TryGetValue(words.Groups[2].Value, out var monthNumber))
+            return $"{int.Parse(words.Groups[1].Value):00}.{monthNumber:00}.{words.Groups[3].Value}";
+
+        return "";
+    }
+}
+
+/// <summary>Извлечение и валидация полей документа.</summary>
+public static class FieldExtractor
+{
+    private static readonly Dictionary<string, string[]> TitleKeywords = new()
+    {
+        ["act"] = new[] { "акт" },
+        ["invoice"] = new[] { "счёт-фактура", "счет-фактура", "сч-фактура" },
+        ["smgs"] = new[] { "накладная", "смгс" },
+    };
+
+    private static readonly string[] JunkWords =
+    {
+        "код", "инн", "кпп", "адрес", "валюта", "наименование", "покупатель",
+        "заказчик", "грузоотправитель", "отправитель", "плательщик", "получатель", "подпись",
+        "лп", "таможенного", "таможенный", "инспектор", "инспектора", "штемпель",
+    };
+
+    private static readonly Regex NamePattern =
+        new(@"([А-ЯЁ][а-яё\-]+\s+[А-ЯЁ][а-яё\-]+\s+[А-ЯЁ][а-яё\-]+)", RegexOptions.Compiled);
+
+    private static readonly Dictionary<string, int> MaxNumberLength = new()
+    {
+        ["act"] = 6, ["invoice"] = 9, ["smgs"] = 8,
+    };
+
+    public static DocumentItem Extract(DocumentItem document, RulesConfig rules)
+    {
+        var text = document.Text;
+        rules.Types.TryGetValue(document.Type, out var typeRule);
+        var sellerInn = rules.SellerInn;
+
+        var inn = InnValidator.Find(text, sellerInn);
+        var customer = FindCustomer(text, typeRule, inn);
+        var number = FindNumber(text, document.Type, typeRule);
+        var date = FindDate(text, document.Type, typeRule);
+
+        document.Fields["inn"] = inn;
+        document.Fields["customer"] = customer;
+        document.Fields["number"] = number;
+        document.Fields["date"] = date;
+        document.Fields["amount"] = FindAmount(text);
+        document.Fields["wagon"] = FindWagon(text);
+        document.Fields["container"] = ContainerValidator.Find(text,
+            document.Pages.Count > 0 ? document.Pages[0].SourcePath : "");
+        document.Fields["title"] = typeRule?.Title ?? document.Type;
+
+        document.Issues.Clear();
+        if (document.Type == "unknown") document.Issues.Add("тип документа не определён");
+        if (number.Length == 0) document.Issues.Add("номер не найден");
+        if (document.Type is "smgs" or "konosament" && document.Fields["container"].Length == 0)
+            document.Issues.Add("контейнер не найден");
+        if (rules.Grouping.Pairs.Contains(document.Type) && customer.Length == 0)
+            document.Issues.Add("заказчик не найден");
+        if (rules.Grouping.Pairs.Contains(document.Type) && inn.Length == 0)
+            document.Issues.Add("ИНН не найден или не прошёл проверку");
+        if (document.Type == "act" && number.Length is > 0 and < 6)
+            document.Issues.Add("номер распознан неуверенно");
+
+        return document;
+    }
+
+    public static string TitleBlock(string text, string docType)
+    {
+        var keywords = TitleKeywords.TryGetValue(docType, out var words) ? words : Array.Empty<string>();
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var low = lines[i].ToLowerInvariant();
+            if (keywords.Any(low.Contains))
+                return string.Join(" ", lines.Skip(i).Take(3));
+        }
+
+        return string.Join(" ", lines.Take(6));
+    }
+
+    private static string NormalizeOcr(string text)
+    {
+        text = Regex.Replace(text, @"(?<![\w])0т(?![\w])", "от");
+        text = Regex.Replace(text, @"(?<![\w])0Т(?![\w])", "От");
+        text = Regex.Replace(text, @"(?<=\d)\s*[0ОOо]\s*[тТ](?=\s|\d|$)", " от");
+        return text;
+    }
+
+    private static string ToDigits(string token)
+    {
+        var normalized = token
+            .Replace('О', '0').Replace('о', '0')
+            .Replace('O', '0').Replace('o', '0')
+            .Replace('З', '3').Replace('з', '3');
+        return new string(normalized.Where(char.IsDigit).ToArray());
+    }
+
+    public static string FindNumber(string text, string docType, DocTypeRule? rule)
+    {
+        text = NormalizeOcr(text);
+        var block = docType.Length > 0 ? TitleBlock(text, docType) : text[..Math.Min(400, text.Length)];
+
+        if (rule != null)
+        {
+            foreach (var pattern in rule.Number)
+            {
+                foreach (var source in new[] { block, text })
+                {
+                    var match = SafeMatch(pattern, source);
+                    if (match == null) continue;
+                    var digits = ToDigits(match.Groups[1].Value);
+                    if (digits.Length >= 3) return Clamp(digits, docType);
+                }
+            }
+        }
+
+        foreach (var source in new[] { block, text })
+        {
+            foreach (Match match in Regex.Matches(source, @"[А-ЯЁA-Z]{1,8}\s*[-–—]\s*([0-9ООЗ](?:[0-9ООЗ\s]{2,11}))"))
+            {
+                var digits = ToDigits(match.Groups[1].Value);
+                if (digits.Length >= 3) return Clamp(digits, docType);
+            }
+        }
+
+        foreach (Match match in Regex.Matches(block, @"(?:№|N\s?[0-9QqGgОо])\s*([0-9ООЗ](?:[0-9ООЗ\s]{2,11}))"))
+        {
+            var digits = ToDigits(match.Groups[1].Value);
+            if (digits.Length >= 3) return Clamp(digits, docType);
+        }
+
+        return "";
+    }
+
+    private static string Clamp(string digits, string docType) =>
+        MaxNumberLength.TryGetValue(docType, out var limit) && digits.Length > limit
+            ? digits[..limit] : digits;
+
+    public static string FindDate(string text, string docType, DocTypeRule? rule)
+    {
+        var block = docType.Length > 0 ? TitleBlock(text, docType) : text[..Math.Min(400, text.Length)];
+        var match = Regex.Match(block, @"от\s+" + Dates.Pattern, RegexOptions.IgnoreCase);
+        if (match.Success)
+        {
+            var value = Dates.Normalize(match.Groups[1].Value);
+            if (value.Length > 0) return value;
+        }
+
+        foreach (var pattern in rule?.Date ?? new List<string>())
+        {
+            var m = SafeMatch(pattern, text);
+            if (m == null) continue;
+            var value = Dates.Normalize(m.Groups[1].Value);
+            if (value.Length > 0) return value;
+        }
+
+        return "";
+    }
+
+    public static string FindCustomer(string text, DocTypeRule? rule, string inn)
+    {
+        foreach (var pattern in rule?.Customer ?? new List<string>())
+        {
+            var match = SafeMatch(pattern, text);
+            if (match == null) continue;
+            var name = CleanName(match.Groups[1].Value);
+            if (name.Length > 0) return name;
+        }
+
+        var byKeyword = Regex.Match(text, @"(?:заказчик|покупатель)\s*:?", RegexOptions.IgnoreCase);
+        if (byKeyword.Success)
+        {
+            var tail = text[(byKeyword.Index + byKeyword.Length)..];
+            tail = tail[..Math.Min(220, tail.Length)];
+            var innIndex = Regex.Match(tail, @"\bинн\b", RegexOptions.IgnoreCase);
+            var raw = innIndex.Success ? tail[..innIndex.Index] : tail[..Math.Min(120, tail.Length)];
+            var org = Regex.Replace(raw, @"\s+", " ").Trim(' ', '.', ',', ':', ';', '-');
+            org = Regex.Replace(org, @"\s+л[/\s]*с.*$", "", RegexOptions.IgnoreCase);
+            org = Regex.Replace(org, @"\s+лицевой\s+сч[её]т.*$", "", RegexOptions.IgnoreCase);
+            var low = org.ToLowerInvariant();
+            if (org.Length is >= 4 and <= 120 &&
+                !new[] { "адрес", "валюта", "кпп", "наименование", "основание" }.Any(low.Contains))
+                return org[..Math.Min(100, org.Length)];
+        }
+
+        var position = inn.Length > 0 ? text.IndexOf(inn, StringComparison.Ordinal) : -1;
+        var window = position >= 0
+            ? text[Math.Max(0, position - 400)..Math.Min(text.Length, position + 400)]
+            : text;
+
+        foreach (Match match in NamePattern.Matches(window))
+        {
+            var name = CleanName(match.Groups[1].Value);
+            if (name.Length > 0) return name;
+        }
+
+        return "";
+    }
+
+    public static string CleanName(string raw)
+    {
+        var name = Regex.Replace(raw ?? "", @"\s+", " ").Trim(' ', '.', ',', ':', ';', '-');
+        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        while (words.Count > 0 && JunkWords.Contains(words[0].ToLowerInvariant())) words.RemoveAt(0);
+        if (words.Count is < 2 or > 4) return "";
+        return string.Join(" ", words);
+    }
+
+    /// <summary>Номер вагона: 8 цифр рядом со словом «вагон».</summary>
+    public static string FindWagon(string text)
+    {
+        var match = Regex.Match(text, @"вагон\w*[^\d]{0,14}(\d{8})", RegexOptions.IgnoreCase);
+        return match.Success ? match.Groups[1].Value : "";
+    }
+
+    private static string FindAmount(string text)
+    {
+        var match = Regex.Match(text, @"Итого\s*:?\s*([\d\s]{3,15}[.,]\d{2})", RegexOptions.IgnoreCase);
+        return match.Success
+            ? Regex.Replace(match.Groups[1].Value, @"\s+", "").Replace('.', ',')
+            : "";
+    }
+
+    private static Match? SafeMatch(string pattern, string text)
+    {
+        try
+        {
+            return Regex.Match(text, pattern, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+}

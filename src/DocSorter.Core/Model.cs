@@ -1,0 +1,76 @@
+namespace DocSorter.Core;
+
+/// <summary>Страница исходного PDF.</summary>
+public sealed class PageRef
+{
+    public required string SourcePath { get; init; }
+    public int Index { get; init; }              // с 1
+    public string ImagePath { get; set; } = "";  // отрендеренный JPEG для выходного PDF
+    public string Text { get; set; } = "";
+    public int Angle { get; set; }
+    public string Type { get; set; } = "unknown";
+    public double Confidence { get; set; }
+    public bool HasStamp { get; set; }
+
+    public bool IsBlank => Text.Trim().Length < 20;
+}
+
+/// <summary>Документ: одна или несколько страниц одного бланка.</summary>
+public sealed class DocumentItem
+{
+    public List<PageRef> Pages { get; } = new();
+    public string Type { get; set; } = "unknown";
+    public Dictionary<string, string> Fields { get; } = new();
+    public List<string> Issues { get; } = new();
+    public string? DuplicateOf { get; set; }
+    public string DocId { get; set; } = "";
+
+    public string Text => string.Join("\n", Pages.Select(p => p.Text));
+
+    public string Field(string name) => Fields.TryGetValue(name, out var value) ? value : "";
+
+    public bool NeedsReview => Issues.Count > 0 || Type is "unknown" or "";
+}
+
+/// <summary>Комплект: акт + счёт-фактура одного заказчика.</summary>
+public sealed class DocumentGroup
+{
+    public required string Key { get; init; }
+    public List<DocumentItem> Docs { get; } = new();
+}
+
+public enum ItemStatus
+{
+    Ok,
+    Review,
+    Incomplete,
+    Duplicate,
+    Error,
+}
+
+/// <summary>Один выходной файл и его судьба.</summary>
+public sealed class ResultItem
+{
+    public required DocumentGroup Group { get; init; }
+    public string FileName { get; set; } = "";
+    public ItemStatus Status { get; set; } = ItemStatus.Ok;
+    public string Note { get; set; } = "";
+    public string? OutputPath { get; set; }
+
+    public IEnumerable<DocumentItem> Docs => Group.Docs;
+}
+
+public sealed class PipelineResult
+{
+    public List<ResultItem> Items { get; } = new();
+    public List<string> Errors { get; } = new();
+    public string OutputDir { get; set; } = "";
+    public string? RegistryPath { get; set; }
+    public string? ManifestPath { get; set; }
+    public string? ReviewPath { get; set; }
+    public int FilesTotal { get; set; }
+    public int PagesTotal { get; set; }
+    public double ElapsedSeconds { get; set; }
+
+    public int Count(ItemStatus status) => Items.Count(i => i.Status == status);
+}
