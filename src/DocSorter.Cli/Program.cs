@@ -87,8 +87,15 @@ if (argv.Contains("--cou-check"))
 
     var map = CouRegistry.Load(checkPath);
     Console.WriteLine($"Записей в реестре: {map.Count}");
-    foreach (var pair in map.Take(5)) Console.WriteLine($"  {pair.Key} -> {pair.Value}");
-    Console.WriteLine($"Собственников: {map.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count()}");
+    foreach (var pair in map.Owners.Take(5)) Console.WriteLine($"  {pair.Key} -> {pair.Value}");
+    Console.WriteLine($"Собственников: {map.Owners.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count()}");
+    if (map.Ambiguous.Count > 0)
+        Console.WriteLine($"Спорных контейнеров (разные собственники): {map.Ambiguous.Count}: " +
+                          string.Join(", ", map.Ambiguous.Take(5)));
+    if (map.NoOwner.Count > 0)
+        Console.WriteLine($"Контейнеров без собственника: {map.NoOwner.Count}: " +
+                          string.Join(", ", map.NoOwner.Take(5)));
+    foreach (var warning in map.Warnings) Console.WriteLine("Предупреждение: " + warning);
     return 0;
 }
 

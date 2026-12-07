@@ -220,9 +220,52 @@ public sealed class Pipeline
                     }
 
                     var container = document.Field("container");
-                    var owner = container.Length > 0 && cou.TryGetValue(container, out var found)
-                        ? found
-                        : "Не найдено в реестре";
+                    var notes = new List<string>();
+                    var status = ItemStatus.Ok;
+                    var owner = "Не найдено в реестре";
+
+                    if (container.Length == 0)
+                    {
+                        status = ItemStatus.Review;
+                        notes.Add("номер контейнера не найден");
+                    }
+                    else if (cou.Ambiguous.Contains(container))
+                    {
+                        status = ItemStatus.Review;
+                        notes.Add($"в реестре несколько собственников для {container}");
+                    }
+                    else if (cou.NoOwner.Contains(container))
+                    {
+                        status = ItemStatus.Review;
+                        notes.Add($"в реестре не указан собственник {container}");
+                    }
+                    else if (!cou.TryGetValue(container, out var found))
+                    {
+                        status = ItemStatus.Review;
+                        notes.Add($"контейнера {container} нет в реестре");
+                    }
+                    else
+                    {
+                        owner = found;
+                        notes.Add($"собственник: {owner}");
+                    }
+
+                    // Имя файла — не доказательство: если в нём другой контейнер, это повод
+                    // посмотреть глазами, а не уходить молча в папку по номеру из имени.
+                    var sourceName = Path.GetFileName(document.Pages[0].SourcePath).ToUpperInvariant();
+                    var nameContainers = System.Text.RegularExpressions.Regex
+                        .Matches(sourceName, "[A-Z]{4}[0-9]{7}")
+                        .Select(match => match.Value)
+                        .Distinct()
+                        .ToList();
+                    var foreignContainers = nameContainers
+                        .Where(name => !string.Equals(name, container, StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+                    if (container.Length > 0 && foreignContainers.Count > 0)
+                    {
+                        status = ItemStatus.Review;
+                        notes.Add($"в имени файла {string.Join(", ", foreignContainers)}, в документе {container}");
+                    }
 
                     document.Fields["owner"] = owner;
 
@@ -233,8 +276,8 @@ public sealed class Pipeline
                     {
                         Group = group,
                         FileName = NameBuilder.Build(group, rules),
-                        Status = ItemStatus.Ok,
-                        Note = $"собственник: {owner}",
+                        Status = status,
+                        Note = string.Join("; ", notes),
                     };
 
                     if (!options.DryRun)
@@ -244,7 +287,7 @@ public sealed class Pipeline
                             var folder = Path.Combine(outputDir, NameBuilder.Sanitize(owner));
                             item.OutputPath = NameBuilder.UniquePath(folder, item.FileName);
                             item.FileName = Path.GetFileName(item.OutputPath);
-                            PdfMerger.Merge(new[] { document }, item.OutputPath);
+                            NoteLostText(item, PdfMerger.Merge(new[] { document }, item.OutputPath));
                         }
                         catch (Exception exception)
                         {
@@ -322,7 +365,7 @@ public sealed class Pipeline
                             var folder = Path.Combine(outputDir, folderName);
                             item.OutputPath = NameBuilder.UniquePath(folder, item.FileName);
                             item.FileName = Path.GetFileName(item.OutputPath);
-                            PdfMerger.Merge(new[] { document }, item.OutputPath);
+                            NoteLostText(item, PdfMerger.Merge(new[] { document }, item.OutputPath));
                         }
                         catch (Exception exception)
                         {
@@ -408,7 +451,7 @@ public sealed class Pipeline
                         {
                             item.OutputPath = NameBuilder.UniquePath(outputDir, item.FileName);
                             item.FileName = Path.GetFileName(item.OutputPath);
-                            PdfMerger.Merge(new[] { document }, item.OutputPath);
+                            NoteLostText(item, PdfMerger.Merge(new[] { document }, item.OutputPath));
                         }
                         catch (Exception exception)
                         {
@@ -484,7 +527,7 @@ public sealed class Pipeline
                     Directory.CreateDirectory(outputDir);
                     var fileName = $"Документ_{DateTime.Now:yyyy-MM-dd_HHmm}.pdf";
                     var target = NameBuilder.UniquePath(outputDir, fileName);
-                    PdfMerger.Merge(new[] { single }, target);
+                    var mergedLostText = PdfMerger.Merge(new[] { single }, target);
 
                     result.Items.Add(new ResultItem
                     {
@@ -492,7 +535,7 @@ public sealed class Pipeline
                         FileName = Path.GetFileName(target),
                         Status = ItemStatus.Ok,
                         OutputPath = target,
-                        Note = $"страниц: {ordered.Count}",
+                        Note = mergedLostText.Count > 0 ? $"страниц: {ordered.Count}; текстовый слой не сохранён: {mergedLostText.Count} стр." : $"страниц: {ordered.Count}",
                     });
                 }
 
@@ -542,7 +585,7 @@ public sealed class Pipeline
                             var folder = Path.Combine(outputDir, TypeFolders.GetValueOrDefault(live[0].Type, "Прочее"));
                             item.OutputPath = NameBuilder.UniquePath(folder, item.FileName);
                             item.FileName = Path.GetFileName(item.OutputPath);
-                            PdfMerger.Merge(live, item.OutputPath);
+                            NoteLostText(item, PdfMerger.Merge(live, item.OutputPath));
                         }
                         catch (Exception exception)
                         {
@@ -563,7 +606,7 @@ public sealed class Pipeline
                         {
                             item.OutputPath = NameBuilder.UniquePath(outputDir, item.FileName);
                             item.FileName = Path.GetFileName(item.OutputPath);
-                            PdfMerger.Merge(live, item.OutputPath);
+                            NoteLostText(item, PdfMerger.Merge(live, item.OutputPath));
                         }
                         catch (Exception exception)
                         {
@@ -609,6 +652,18 @@ public sealed class Pipeline
         }
     }
 
+
+    /// <summary>
+    /// Если исходную страницу с текстом не удалось импортировать, это видно в отчёте:
+    /// «готово» с потерянным поисковым текстом молча не ставится.
+    /// </summary>
+    private static void NoteLostText(ResultItem item, IReadOnlyList<PageRef> lost)
+    {
+        if (lost.Count == 0) return;
+        if (item.Status == ItemStatus.Ok) item.Status = ItemStatus.Review;
+        var note = $"текстовый слой не сохранён: {lost.Count} стр.";
+        item.Note = item.Note.Length > 0 ? item.Note + "; " + note : note;
+    }
 
     /// <summary>
     /// Страницы, отброшенные как пустые (OCR-текст короче 20 символов), оставляют

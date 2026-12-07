@@ -12,8 +12,9 @@ public static class PdfMerger
     private const double A4Width = 595.28;
     private const double A4Height = 841.89;
 
-    public static void Merge(IEnumerable<DocumentItem> documents, string targetPath)
+    public static List<PageRef> Merge(IEnumerable<DocumentItem> documents, string targetPath)
     {
+        var lostText = new List<PageRef>();
         using var pdf = new PdfDocument();
         pdf.Info.Title = Path.GetFileNameWithoutExtension(targetPath);
         pdf.Info.Creator = "DocSorter";
@@ -25,6 +26,7 @@ public static class PdfMerger
                 // Страница с текстовым слоем копируется как есть: текст остаётся
                 // выделяемым и извлекаемым, поворот и размеры исходника сохраняются.
                 if (page.HasTextLayer && TryAppendOriginalPage(pdf, page)) continue;
+                if (page.HasTextLayer) lostText.Add(page);
 
                 using var image = XImage.FromFile(page.ImagePath);
                 var landscape = image.PixelWidth > image.PixelHeight;
@@ -47,6 +49,7 @@ public static class PdfMerger
         }
 
         pdf.Save(targetPath);
+        return lostText;
     }
 
     /// <summary>
