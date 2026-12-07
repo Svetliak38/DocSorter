@@ -42,6 +42,10 @@ public static class SelfTest
         Check("номер с пробелом внутри",
             FieldExtractor.FindNumber("Акт N2 ООГУ-ООО9 35 от 7 декабря 2026 г.", "act", actRule) == "000935");
         Check("нет номера", FieldExtractor.FindNumber("просто текст", "act", actRule) == "");
+        Check("номер акта из чистого текста",
+            FieldExtractor.FindNumber("Акт № 123 от 07.12.2026", "act", actRule) == "123");
+        Check("номер счёта-фактуры с ведущими нулями",
+            FieldExtractor.FindNumber("Счёт-фактура № 00000365 от 26.12.2011", "invoice", null) == "00000365");
 
         // Имена
         var values = new Dictionary<string, string>

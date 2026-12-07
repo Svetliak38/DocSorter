@@ -185,6 +185,37 @@ public static class FieldExtractor
         return new string(normalized.Where(char.IsDigit).ToArray());
     }
 
+    /// <summary>
+    /// Цифры номера из захваченного куска. Останавливается на слове без цифр:
+    /// «123 от» даёт 123, а не 1230 из «о», принятой за ноль.
+    /// Ведущие нули сохраняются.
+    /// </summary>
+    private static string NumberDigits(string captured)
+    {
+        var tokens = Regex.Split(captured.Trim(), @"\s+").Where(t => t.Length > 0).ToArray();
+        var digits = new System.Text.StringBuilder();
+
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            var token = tokens[i];
+            var hasDigit = token.Any(char.IsDigit);
+            var cleaned = ToDigits(token);
+            if (cleaned.Length == 0) break;
+
+            // Одиночная «о»/«О» без настоящих цифр в конце захвата — обрывок слова «от»,
+            // а не ноль: шаблон не может захватить «т», и номер превращался в 1230.
+            if (!hasDigit && i == tokens.Length - 1) break;
+
+            digits.Append(cleaned);
+
+            // Посторонняя буква внутри токена — конец номера (даже если цифры в нём были).
+            var foreign = token.Any(c => !char.IsDigit(c) && "ОоЗзOo".IndexOf(c) < 0);
+            if (foreign) break;
+        }
+
+        return digits.ToString();
+    }
+
     public static string FindNumber(string text, string docType, DocTypeRule? rule)
     {
         text = NormalizeOcr(text);
@@ -198,7 +229,7 @@ public static class FieldExtractor
                 {
                     var match = SafeMatch(pattern, source);
                     if (match == null) continue;
-                    var digits = ToDigits(match.Groups[1].Value);
+                    var digits = NumberDigits(match.Groups[1].Value);
                     if (digits.Length >= 3) return Clamp(digits, docType);
                 }
             }
@@ -208,14 +239,14 @@ public static class FieldExtractor
         {
             foreach (Match match in Regex.Matches(source, @"[А-ЯЁA-Z]{1,8}\s*[-–—]\s*([0-9ООЗ](?:[0-9ООЗ\s]{2,11}))"))
             {
-                var digits = ToDigits(match.Groups[1].Value);
+                var digits = NumberDigits(match.Groups[1].Value);
                 if (digits.Length >= 3) return Clamp(digits, docType);
             }
         }
 
         foreach (Match match in Regex.Matches(block, @"(?:№|N\s?[0-9QqGgОо])\s*([0-9ООЗ](?:[0-9ООЗ\s]{2,11}))"))
         {
-            var digits = ToDigits(match.Groups[1].Value);
+            var digits = NumberDigits(match.Groups[1].Value);
             if (digits.Length >= 3) return Clamp(digits, docType);
         }
 
