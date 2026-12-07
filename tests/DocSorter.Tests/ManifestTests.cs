@@ -90,4 +90,30 @@ public class ManifestTests
             if (File.Exists(path)) File.Delete(path);
         }
     }
+
+    [Fact]
+    public void Item_note_reaches_manifest_column()
+    {
+        var doc = new DocumentItem { DocId = "D1", Type = "act" };
+        doc.Fields["number"] = "1";
+        var group = new DocumentGroup { Key = "k" };
+        group.Docs.Add(doc);
+        var item = new ResultItem
+        {
+            Group = group,
+            FileName = "a.pdf",
+            Note = "пропущено пустых страниц: 2",
+        };
+
+        var path = TempFile("manifest.csv");
+        try
+        {
+            ManifestWriter.WriteManifest(path, new[] { item });
+            Assert.Contains("пропущено пустых страниц: 2", File.ReadAllLines(path)[1]);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
 }

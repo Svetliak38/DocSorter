@@ -223,11 +223,17 @@ public static class ManifestWriter
 
             foreach (var document in item.Docs)
             {
+                // В note идут и замечания документа, и общий комментарий строки:
+                // иначе предупреждение «пропущено пустых страниц» теряется при записи.
+                var note = string.Join("; ", document.Issues);
+                if (item.Note.Length > 0)
+                    note = note.Length > 0 ? item.Note + "; " + note : item.Note;
+
                 builder.AppendLine(JoinCsv(
                     document.DocId, document.Type, item.FileName, item.Status.ToString(),
                     document.Pages.Count.ToString(),
                     string.Join("; ", document.Pages.Select(p => Path.GetFileName(p.SourcePath)).Distinct()),
-                    string.Join("; ", document.Issues)));
+                    note));
             }
         }
 

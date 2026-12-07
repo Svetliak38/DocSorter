@@ -213,8 +213,22 @@ public static class SelfTest
             [@"C:\in\a.pdf"] = (2, null),
         };
         Pipeline.AnnotateSkippedPages(new List<ResultItem> { accItem }, accMap);
-        Check("пропущенная пустая страница видна в манифесте",
-            accItem.Note.Contains("пропущено пустых страниц: 1"));
+        var accPath = Path.Combine(AppContext.BaseDirectory, "selftest-acc-" + Guid.NewGuid().ToString("N") + ".csv");
+        try
+        {
+            ManifestWriter.WriteManifest(accPath, new[] { accItem });
+            var accLine = File.ReadAllLines(accPath)[1];
+            Check("пропущенная пустая страница видна в манифесте",
+                accLine.Contains("пропущено пустых страниц: 1"));
+        }
+        catch (Exception ex)
+        {
+            Check("selftest: манифест пропущенных страниц (" + ex.GetType().Name + ")", false);
+        }
+        finally
+        {
+            try { if (File.Exists(accPath)) File.Delete(accPath); } catch { }
+        }
 
         return (passed, failed);
     }

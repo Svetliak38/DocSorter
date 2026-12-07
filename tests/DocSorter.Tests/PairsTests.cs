@@ -45,17 +45,19 @@ public class PairsTests
     [Fact]
     public void Marker_starts_a_new_pair()
     {
+        // Маркер на второй странице: без маркера нарезка по две дала бы [1,2],[3],
+        // с маркером — [1],[2,3]. Так тест различает ветки, а не совпадает случайно.
         var pages = new List<PageRef>
         {
-            Page(@"C:\in\a.pdf", 1, "ОРИГИНАЛ НАКЛАДНОЙ №1"),
-            Page(@"C:\in\a.pdf", 2, "оборот"),
-            Page(@"C:\in\a.pdf", 3, "ОРИГИНАЛ НАКЛАДНОЙ №2"),
+            Page(@"C:\in\a.pdf", 1, "лист документа"),
+            Page(@"C:\in\a.pdf", 2, "ОРИГИНАЛ НАКЛАДНОЙ №2"),
+            Page(@"C:\in\a.pdf", 3, "оборот"),
         };
 
         var pairs = Pipeline.SplitIntoPairs(pages);
 
         Assert.Equal(2, pairs.Count);
-        Assert.Equal(2, pairs[0].Count);
-        Assert.Single(pairs[1]);
+        Assert.Single(pairs[0]);
+        Assert.Equal(2, pairs[1].Count);
     }
 }

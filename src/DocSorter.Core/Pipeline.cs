@@ -656,7 +656,10 @@ public sealed class Pipeline
         var result = new List<List<PageRef>>();
         foreach (var source in pages.Select(p => p.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var sourcePages = pages.Where(p => p.SourcePath == source).OrderBy(p => p.Index).ToList();
+            var sourcePages = pages
+                .Where(p => string.Equals(p.SourcePath, source, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(p => p.Index)
+                .ToList();
             result.AddRange(SplitOneSourceIntoPairs(sourcePages));
         }
 
