@@ -76,8 +76,14 @@ public static class SelfTest
         docInvoice.Fields["inn"] = "370254623379";
         docInvoice.Fields["number"] = "2";
 
-        var groups = GroupBuilder.Build(new List<DocumentItem> { docAct, docInvoice }, rules);
-        Check("комплект по ИНН", groups.Count == 1 && groups[0].Docs.Count == 2);
+        var unconfirmed = GroupBuilder.Build(new List<DocumentItem> { docAct, docInvoice }, rules);
+        Check("без номера реализации не склеиваем",
+            unconfirmed.Count == 2 && unconfirmed.All(g => g.Ambiguous != null));
+
+        docAct.Fields["realization"] = "1001";
+        docInvoice.Fields["realization"] = "1001";
+        var confirmed = GroupBuilder.Build(new List<DocumentItem> { docAct, docInvoice }, rules);
+        Check("общий номер реализации склеивает", confirmed.Count == 1 && confirmed[0].Docs.Count == 2);
 
         var smgs1 = new DocumentItem { Type = "smgs", DocId = "3" };
         var smgs2 = new DocumentItem { Type = "smgs", DocId = "4" };

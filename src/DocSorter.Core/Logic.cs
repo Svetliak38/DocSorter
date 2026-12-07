@@ -152,52 +152,48 @@ public static class GroupBuilder
             var docs = innGroup.ToList();
             var remaining = new List<DocumentItem>(docs);
 
-            // 1) Общий реквизит сделки (договор/контракт) — надёжный признак связи.
+            // 1) Номер реализации — подтверждение связи акта и счёта-фактуры.
             foreach (var bucket in docs
-                         .Where(d => d.Field("contract").Length > 0)
-                         .GroupBy(d => d.Field("contract")))
+                         .Where(d => d.Field("realization").Length > 0)
+                         .GroupBy(d => d.Field("realization")))
             {
                 var items = bucket.ToList();
                 if (items.Count(d => d.Type == "act") != 1) continue;
                 if (items.Count(d => d.Type == "invoice") != 1) continue;
+                if (HasContractConflict(items)) continue;
 
-                var deal = new DocumentGroup { Key = $"inn:{innGroup.Key}:deal:{bucket.Key}" };
+                var deal = new DocumentGroup { Key = $"inn:{innGroup.Key}:real:{bucket.Key}" };
                 deal.Docs.AddRange(items);
                 groups.Add(deal);
                 foreach (var document in items) remaining.Remove(document);
             }
 
-            // 2) Единственная пара — только если нет противоречащих реквизитов:
-            // два разных договора означают разные сделки, даже если пара одна.
-            var contracts = remaining
-                .Select(d => d.Field("contract"))
+            // 2) Прямая ссылка счёта на номер акта: «к акту № ...».
+            foreach (var invoice in remaining.Where(d => d.Type == "invoice").ToList())
+            {
+                var act = FindReferencedAct(invoice, remaining);
+                if (act == null) continue;
+                if (HasContractConflict(new[] { act, invoice })) continue;
+
+                var deal = new DocumentGroup { Key = $"inn:{innGroup.Key}:ref:{act.DocId}" };
+                deal.Docs.Add(act);
+                deal.Docs.Add(invoice);
+                groups.Add(deal);
+                remaining.Remove(act);
+                remaining.Remove(invoice);
+            }
+
+            // 3) Связь не подтверждена — не склеиваем и объясняем причину.
+            var realizations = docs.Select(d => d.Field("realization"))
                 .Where(value => value.Length > 0)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
-
-            if (contracts.Count <= 1 &&
-                remaining.Count == 2 &&
-                remaining.Count(d => d.Type == "act") == 1 &&
-                remaining.Count(d => d.Type == "invoice") == 1)
-            {
-                var pair = new DocumentGroup { Key = $"inn:{innGroup.Key}" };
-                pair.Docs.AddRange(remaining);
-                groups.Add(pair);
-                continue;
-            }
-
-            // 3) Кандидатов несколько или реквизиты противоречат — не склеиваем.
-            var reason = contracts.Count > 1
-                ? $"разные договоры ({string.Join(", ", contracts)}) — связь не подтверждена"
-                : docs.Count > 1
-                    ? $"несколько кандидатов по ИНН {innGroup.Key} — нужен общий реквизит сделки"
-                    : null;
 
             foreach (var document in remaining)
             {
                 var single = new DocumentGroup { Key = $"{document.Type}:{document.DocId}" };
                 single.Docs.Add(document);
-                single.Ambiguous = reason;
+                single.Ambiguous = ConflictReason(document, realizations, docs.Count);
                 groups.Add(single);
             }
         }
@@ -225,6 +221,43 @@ public static class GroupBuilder
         return groups;
 
         int Order(DocumentItem d) => order.TryGetValue(d.Type, out var value) ? value : 9;
+    }
+
+    private static bool HasContractConflict(IEnumerable<DocumentItem> documents)
+    {
+        var contracts = documents
+            .Select(d => d.Field("contract"))
+            .Where(value => value.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return contracts.Count > 1;
+    }
+
+    /// <summary>Счёт с прямой ссылкой «к акту № ...» и ровно один подходящий акт.</summary>
+    private static DocumentItem? FindReferencedAct(DocumentItem invoice, IReadOnlyList<DocumentItem> remaining)
+    {
+        var match = Regex.Match(invoice.Text, @"(?<![а-яё])акт[^\n]{0,40}?№\s*([0-9]{3,10})", RegexOptions.IgnoreCase);
+        if (!match.Success) return null;
+
+        var number = match.Groups[1].Value.TrimStart('0');
+        var candidates = remaining
+            .Where(d => d.Type == "act")
+            .Where(d => d.Field("number").TrimStart('0') == number)
+            .ToList();
+        return candidates.Count == 1 ? candidates[0] : null;
+    }
+
+    private static string ConflictReason(DocumentItem document, List<string> realizations, int groupSize)
+    {
+        if (document.Field("realization").Length == 0)
+            return realizations.Count > 1
+                ? $"номер реализации не найден (у других: {string.Join(", ", realizations)}) — связь не подтверждена"
+                : "номер реализации не найден — связь не подтверждена";
+        if (realizations.Count > 1)
+            return $"разные номера реализации ({string.Join(", ", realizations)}) — связь не подтверждена";
+        return groupSize > 1
+            ? "неоднозначное соответствие — документы оставлены отдельно"
+            : "связь не подтверждена";
     }
 
     private static string Surname(DocumentItem document)
