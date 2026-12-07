@@ -37,4 +37,11 @@ public class NumberExtractionTests
         Assert.Equal("000944",
             FieldExtractor.FindNumber("Акт N2 ООГУ-ООО944 от 7 декабря 2026 г.", "act", ActRule));
     }
+
+    [Fact]
+    public void Lone_ocr_three_before_ot_is_kept()
+    {
+        // «12 З от» — одиночная «З» это 3, а не обрывок слова: номер 123.
+        Assert.Equal("123", FieldExtractor.FindNumber("Акт № 12 З от 07.12.2026", "act", ActRule));
+    }
 }

@@ -204,7 +204,9 @@ public static class FieldExtractor
 
             // Одиночная «о»/«О» без настоящих цифр в конце захвата — обрывок слова «от»,
             // а не ноль: шаблон не может захватить «т», и номер превращался в 1230.
-            if (!hasDigit && i == tokens.Length - 1) break;
+            // Другие одиночные OCR-цифры («12 З») остаются: это законный разряд.
+            var danglingO = token.Length == 1 && (token[0] == 'о' || token[0] == 'О');
+            if (!hasDigit && i == tokens.Length - 1 && danglingO) break;
 
             digits.Append(cleaned);
 
