@@ -26,7 +26,7 @@ public partial class MainWindow : Window
             ? Path.Combine(AppContext.BaseDirectory, "settings.json")
             : Path.Combine(appData, "DocSorter", "settings.json");
         LoadSettings();
-        ApplyTheme(ThemeBox.SelectedIndex == 1);
+        ApplySkin(SkinCodes[Math.Clamp(ThemeBox.SelectedIndex, 0, SkinCodes.Length - 1)]);
         Localization.Current = (Localization.UiLanguage)LangBox.SelectedIndex;
         Localization.Apply(this);
         _ready = true;
@@ -54,7 +54,9 @@ public partial class MainWindow : Window
             OutputBox.Text = settings.Output ?? "";
             SplitBox.IsChecked = settings.Split;
             CouBox.Text = settings.Cou ?? "";
-            ThemeBox.SelectedIndex = settings.Theme == "dark" ? 1 : 0;
+            ThemeBox.SelectedIndex = Array.IndexOf(SkinCodes, settings.Theme) is var skin && skin >= 0
+                ? skin
+                : settings.Theme == "dark" ? 0 : 1;
             LangBox.SelectedIndex = settings.Lang switch { "en" => 1, "zh" => 2, _ => 0 };
         }
         catch (Exception)
@@ -71,7 +73,7 @@ public partial class MainWindow : Window
             Output = OutputBox.Text,
             Split = SplitBox.IsChecked == true,
             Cou = CouBox.Text,
-            Theme = ThemeBox.SelectedIndex == 1 ? "dark" : "light",
+            Theme = SkinCodes[Math.Clamp(ThemeBox.SelectedIndex, 0, SkinCodes.Length - 1)],
             Lang = Localization.LanguageCode,
         }, new JsonSerializerOptions { WriteIndented = true });
 
@@ -113,29 +115,57 @@ public partial class MainWindow : Window
     private void Theme_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (!_ready) return;
-        ApplyTheme(ThemeBox.SelectedIndex == 1);
+        var index = Math.Clamp(ThemeBox.SelectedIndex, 0, SkinCodes.Length - 1);
+        ApplySkin(SkinCodes[index]);
         SaveSettings();
     }
 
+    private static readonly string[] SkinCodes = { "graphite", "classic", "minimal", "comfort" };
+
+    private static readonly Dictionary<string, Dictionary<string, string>> Skins = new()
+    {
+        ["graphite"] = new()
+        {
+            ["WindowBg"] = "#1E1E1E", ["WindowFg"] = "#EEEEEE", ["MutedFg"] = "#B8B8B8",
+            ["InputBg"] = "#2D2D30", ["InputFg"] = "#EEEEEE", ["GridBg"] = "#252526",
+            ["GridAlt"] = "#2D2D30", ["GridFg"] = "#EEEEEE", ["PanelBg"] = "#2D2D30",
+            ["Line"] = "#555555", ["HoverBg"] = "#3A5A7A",
+            ["Accent"] = "#4FC3F7", ["AccentFg"] = "#102027",
+        },
+        ["classic"] = new()
+        {
+            ["WindowBg"] = "#F0F2F5", ["WindowFg"] = "#333333", ["MutedFg"] = "#666666",
+            ["InputBg"] = "#FFFFFF", ["InputFg"] = "#333333", ["GridBg"] = "#FFFFFF",
+            ["GridAlt"] = "#F9F9F9", ["GridFg"] = "#333333", ["PanelBg"] = "#FFFFFF",
+            ["Line"] = "#D3D3D3", ["HoverBg"] = "#E0F2FF",
+            ["Accent"] = "#2D8FD5", ["AccentFg"] = "#FFFFFF",
+        },
+        ["minimal"] = new()
+        {
+            ["WindowBg"] = "#282C34", ["WindowFg"] = "#ABB2BF", ["MutedFg"] = "#989DAB",
+            ["InputBg"] = "#373E4A", ["InputFg"] = "#E6E9EF", ["GridBg"] = "#282C34",
+            ["GridAlt"] = "#3E4451", ["GridFg"] = "#ABB2BF", ["PanelBg"] = "#373E4A",
+            ["Line"] = "#2E3440", ["HoverBg"] = "#313640",
+            ["Accent"] = "#4FC3F7", ["AccentFg"] = "#102027",
+        },
+        ["comfort"] = new()
+        {
+            ["WindowBg"] = "#E6E6FA", ["WindowFg"] = "#4A4A4A", ["MutedFg"] = "#777777",
+            ["InputBg"] = "#F8F8FF", ["InputFg"] = "#4A4A4A", ["GridBg"] = "#F8F8FF",
+            ["GridAlt"] = "#F0F0F8", ["GridFg"] = "#4A4A4A", ["PanelBg"] = "#F8F8FF",
+            ["Line"] = "#D1D1D1", ["HoverBg"] = "#F0E6F3",
+            ["Accent"] = "#9E5D98", ["AccentFg"] = "#FFFFFF",
+        },
+    };
+
     private void ApplyTheme(bool dark)
     {
-        var palette = dark
-            ? new Dictionary<string, string>
-            {
-                ["WindowBg"] = "#1E1E1E", ["WindowFg"] = "#EEEEEE",
-                ["InputBg"] = "#2D2D30", ["InputFg"] = "#EEEEEE",
-                ["GridBg"] = "#252526", ["GridAlt"] = "#2D2D30", ["GridFg"] = "#EEEEEE",
-                ["PanelBg"] = "#2D2D30", ["MutedFg"] = "#B8B8B8",
-                ["Line"] = "#555555", ["HoverBg"] = "#3A5A7A",
-            }
-            : new Dictionary<string, string>
-            {
-                ["WindowBg"] = "#FFFFFF", ["WindowFg"] = "#1A1A1A",
-                ["InputBg"] = "#FFFFFF", ["InputFg"] = "#1A1A1A",
-                ["GridBg"] = "#FFFFFF", ["GridAlt"] = "#F7F7F7", ["GridFg"] = "#1A1A1A",
-                ["PanelBg"] = "#F2F2F2", ["MutedFg"] = "#666666",
-                ["Line"] = "#C8C8C8", ["HoverBg"] = "#DCE9F7",
-            };
+        ApplySkin(dark ? "graphite" : "classic");
+    }
+
+    private void ApplySkin(string code)
+    {
+        if (!Skins.TryGetValue(code, out var palette)) palette = Skins["graphite"];
 
         var converter = new System.Windows.Media.BrushConverter();
         foreach (var (key, color) in palette)

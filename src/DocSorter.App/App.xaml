@@ -13,6 +13,8 @@
         <SolidColorBrush x:Key="PanelBg" Color="#F2F2F2" />
         <SolidColorBrush x:Key="Line" Color="#C8C8C8" />
         <SolidColorBrush x:Key="HoverBg" Color="#DCE9F7" />
+        <SolidColorBrush x:Key="Accent" Color="#4FC3F7" />
+        <SolidColorBrush x:Key="AccentFg" Color="#FFFFFF" />
 
         <Style TargetType="Button">
             <Setter Property="Padding" Value="14,6" />
