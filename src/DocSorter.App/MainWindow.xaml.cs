@@ -46,6 +46,18 @@ public partial class MainWindow : Window
         {
             ApplyLocalization();
             ApplySkin(SkinCodes[Math.Clamp(ThemeBox.SelectedIndex, 0, SkinCodes.Length - 1)]);
+
+            var shotArgs = Environment.GetCommandLineArgs();
+            var shotIndex = Array.IndexOf(shotArgs, "--screenshot");
+            if (shotIndex >= 0)
+            {
+                var target = shotIndex + 1 < shotArgs.Length
+                    ? shotArgs[shotIndex + 1]
+                    : Path.Combine(AppContext.BaseDirectory, "screenshot.png");
+                Dispatcher.BeginInvoke(new Action(() => CaptureWindow(target)),
+                    System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            }
+
         WriteLog($"startup: theme index={ThemeBox.SelectedIndex}, item={(ThemeBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content}, lang={Localization.LanguageCode}");
 
             if (Environment.GetCommandLineArgs().Contains("--smoke"))
@@ -57,6 +69,31 @@ public partial class MainWindow : Window
                 WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; clear={ClearButton.Content}; mode={mode}; status={StatusText.Text}; skin={ThemeBox.SelectedIndex}; langSel={((System.Windows.Controls.ComboBoxItem)LangBox.SelectedItem)?.Content}; langItems={string.Join(",", LangBox.Items.OfType<System.Windows.Controls.ComboBoxItem>().Select(i => i.Content))}; themeSel={((System.Windows.Controls.ComboBoxItem)ThemeBox.SelectedItem)?.Content}; drawn={(ThemeBox.Template.FindName("SelectedText", ThemeBox) as System.Windows.Controls.TextBlock)?.Text}; themeIdx={ThemeBox.SelectedIndex}");
             }
         };
+    }
+
+    private void CaptureWindow(string path)
+    {
+        try
+        {
+            var width = (int)Math.Max(1, ActualWidth);
+            var height = (int)Math.Max(1, ActualHeight);
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                width, height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(this);
+
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using var stream = File.Create(path);
+            encoder.Save(stream);
+        }
+        catch (Exception exception)
+        {
+            WriteLog($"screenshot failed: {exception.Message}");
+        }
+        finally
+        {
+            Close();
+        }
     }
 
     private void UpdateTitle()

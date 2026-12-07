@@ -1,5 +1,9 @@
 # DocSorter
 
+![DocSorter](docs/screenshot.png)
+
+**Версия 0.3.1 beta.** Скачать: [релизы](https://github.com/Svetliak38/DocSorter/releases/latest) — установщик DocSorter-Setup-*.exe или портативный архив DocSorter-App-*.zip.
+
 Репозиторий: https://github.com/Svetliak38/DocSorter · Автор: Svetliak
 
 Сортировщик PDF-документов для Windows: раскладывает сканы по комплектам и папкам,

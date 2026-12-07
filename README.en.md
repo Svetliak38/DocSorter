@@ -14,6 +14,9 @@ builds sets, creates owner folders and an Excel registry. No cloud, no internet.
 
 ## Install
 
+Download the installer DocSorter-Setup-*.exe from [Releases](https://github.com/Svetliak38/DocSorter/releases/latest) — no unpacking needed. The portable ZIP is also available.
+
+
 1. Unpack the ZIP to `C:\DocSorter`.
 2. Optional: run `Доверять подписи.cmd` to trust the self-signed certificate.
 3. Run `DocSorter.exe`. If SmartScreen appears: More info → Run anyway.

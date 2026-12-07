@@ -14,6 +14,9 @@
 
 ## 安装
 
+从 [Releases](https://github.com/Svetliak38/DocSorter/releases/latest) 下载安装程序 DocSorter-Setup-*.exe，无需手动解压；也提供便携版 ZIP。
+
+
 1. 将 ZIP 解压到 `C:\DocSorter`。
 2. 可选：运行 `Доверять подписи.cmd` 信任自签名证书。
 3. 运行 `DocSorter.exe`。若出现 SmartScreen：更多信息 → 仍要运行。
