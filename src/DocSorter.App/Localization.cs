@@ -48,6 +48,11 @@ public static class Localization
         ["Открыть папку"] = ("Open folder", "打开文件夹"),
         ["Открыть реестр"] = ("Open registry", "打开登记表"),
         ["Открыть review.csv"] = ("Open review.csv", "打开 review.csv"),
+        ["готово"] = ("done", "完成"),
+        ["проверить"] = ("review", "检查"),
+        ["неполные"] = ("incomplete", "不完整"),
+        ["ошибка"] = ("error", "错误"),
+        ["дубликат"] = ("duplicate", "重复"),
     };
 
     public static string T(string text)
@@ -83,12 +88,58 @@ public static class Localization
     {
         window.Title = T(window.Title);
         Walk(window);
+        WalkLogical(window);
+
+        // пункты выпадающих списков живут в Items, а не в визуальном дереве
+        foreach (var combo in FindAll<ComboBox>(window))
+        {
+            foreach (var item in combo.Items)
+            {
+                if (item is ComboBoxItem { Content: string content })
+                    ((ComboBoxItem)item).Content = T(content);
+            }
+        }
+
         if (window.FindName("ResultsGrid") is DataGrid grid)
         {
             foreach (var column in grid.Columns)
             {
                 if (column.Header is string header) column.Header = T(header);
             }
+        }
+    }
+
+    private static IEnumerable<T> FindAll<T>(DependencyObject root) where T : DependencyObject
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var index = 0; index < count; index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match) yield return match;
+            foreach (var nested in FindAll<T>(child)) yield return nested;
+        }
+    }
+
+    private static void WalkLogical(DependencyObject root)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root))
+        {
+            if (child is not DependencyObject dependency) continue;
+
+            switch (dependency)
+            {
+                case TextBlock text:
+                    text.Text = T(text.Text);
+                    break;
+                case HeaderedContentControl headered when headered.Header is string header:
+                    headered.Header = T(header);
+                    break;
+                case ContentControl control when control.Content is string content:
+                    control.Content = T(content);
+                    break;
+            }
+
+            WalkLogical(dependency);
         }
     }
 

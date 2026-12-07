@@ -30,6 +30,16 @@ public partial class MainWindow : Window
         Localization.Current = (Localization.UiLanguage)LangBox.SelectedIndex;
         Localization.Apply(this);
         _ready = true;
+        Loaded += (_, _) =>
+        {
+            Localization.Apply(this);
+
+            if (Environment.GetCommandLineArgs().Contains("--smoke"))
+            {
+                var mode = (ModeBox.Items[0] as System.Windows.Controls.ComboBoxItem)?.Content;
+                WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; mode={mode}; status={StatusText.Text}");
+            }
+        };
     }
 
     private void LoadSettings()
@@ -96,6 +106,7 @@ public partial class MainWindow : Window
         if (!_ready || LangBox.SelectedIndex < 0) return;
         Localization.Current = (Localization.UiLanguage)LangBox.SelectedIndex;
         Localization.Apply(this);
+        WriteLog($"language -> {Localization.LanguageCode}");
         SaveSettings();
     }
 
@@ -298,7 +309,7 @@ public partial class MainWindow : Window
                 Customer = document.Field("customer"),
                 Number = document.Field("number"),
                 Date = document.Field("date"),
-                Status = StatusLabel(item.Status),
+                Status = Localization.T(StatusLabel(item.Status)),
                 Note = item.Note,
             });
         }
