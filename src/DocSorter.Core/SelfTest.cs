@@ -117,9 +117,9 @@ public static class SelfTest
 
         // «Не потерять ни одного файла»: строка в манифесте даже без документа (ревью 08.12.2026)
         var tmpDir = Path.Combine(AppContext.BaseDirectory, "selftest-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tmpDir);
         try
         {
+            Directory.CreateDirectory(tmpDir);
             var lostItem = new ResultItem
             {
                 Group = new DocumentGroup { Key = "" },
@@ -153,20 +153,23 @@ public static class SelfTest
             try { if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true); } catch { }
         }
 
-        // Дубли: одинаковый номер у разных заказчиков — не дубль (ревью 08.12.2026)
-        DocumentItem Doc(string id, string number, string customer)
+        // Дубли: реквизиты считаются доказательством только при номере, дате и заказчике/ИНН (ревью 08.12.2026)
+        DocumentItem Doc(string id, string number, string customer, string date = "07.12.2026")
         {
             var doc = new DocumentItem { DocId = id, Type = "act" };
             doc.Fields["number"] = number;
             doc.Fields["customer"] = customer;
+            doc.Fields["date"] = date;
             return doc;
         }
         var d1 = Doc("D0001", "123", "ООО Альфа");
         var d2 = Doc("D0002", "123", "ООО Бета");
         var d3 = Doc("D0003", "123", "ООО Альфа");
-        DuplicateDetector.Mark(new List<DocumentItem> { d1, d2, d3 });
+        var d4 = Doc("D0004", "123", "ООО Альфа", "");
+        DuplicateDetector.Mark(new List<DocumentItem> { d1, d2, d3, d4 });
         Check("одинаковый номер у разных заказчиков — не дубль", d2.DuplicateOf == null);
-        Check("одинаковые реквизиты — дубль", d3.DuplicateOf == "D0001");
+        Check("одинаковые номер, дата и заказчик — дубль", d3.DuplicateOf == "D0001");
+        Check("номер и заказчик без даты — не дубль", d4.DuplicateOf == null);
 
         // CSV: имя файла с «;» не сдвигает колонки (ревью 08.12.2026)
         var csvDoc = new DocumentItem { DocId = "D1", Type = "act" };
@@ -180,6 +183,10 @@ public static class SelfTest
             ManifestWriter.WriteManifest(csvPath, new[] { csvItem });
             var csvLine = File.ReadAllLines(csvPath)[1];
             Check("имя с «;» экранируется кавычками", csvLine.Contains("\"акт;1.pdf\""));
+        }
+        catch (Exception ex)
+        {
+            Check("selftest: запись CSV (" + ex.GetType().Name + ")", false);
         }
         finally
         {

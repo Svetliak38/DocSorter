@@ -124,9 +124,11 @@ try
         Console.WriteLine("Что получится:");
         foreach (var item in result.Items)
         {
-            var document = item.Docs.First();
-            Console.WriteLine($"  [{item.Status,-10}] {item.FileName} | {document.Type} | " +
-                              $"{document.Field("customer")} | {document.Field("number")} | {document.Field("date")}");
+            var document = item.Docs.FirstOrDefault();
+            Console.WriteLine(document == null
+                ? $"  [{item.Status,-10}] {item.FileName} | — | {item.Note}"
+                : $"  [{item.Status,-10}] {item.FileName} | {document.Type} | " +
+                  $"{document.Field("customer")} | {document.Field("number")} | {document.Field("date")}");
         }
     }
 

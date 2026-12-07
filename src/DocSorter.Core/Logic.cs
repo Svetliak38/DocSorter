@@ -223,10 +223,11 @@ public static class DuplicateDetector
             var date = document.Field("date");
             var customer = document.Field("customer");
 
-            // Логический ключ — только при достаточных реквизитах: пустые ИНН и дата
-            // иначе склеивают документы разных контрагентов с одинаковым номером.
+            // Логический ключ — только при полных реквизитах: номер без даты или без
+            // заказчика/ИНН не доказывает дубль и склеивает разные документы.
             if (document.Type == "unknown" || number.Length == 0) continue;
-            if (inn.Length == 0 && date.Length == 0 && customer.Length == 0) continue;
+            if (date.Length == 0) continue;
+            if (inn.Length == 0 && customer.Length == 0) continue;
 
             var key = string.Join("|", document.Type, inn, number, date, customer.ToLowerInvariant());
             if (byKey.TryGetValue(key, out var duplicate))

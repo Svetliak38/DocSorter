@@ -201,6 +201,23 @@ public sealed class Pipeline
                 for (var i = 0; i < documents.Count; i++)
                 {
                     var document = documents[i];
+
+                    // Дубль не выгружается: он остаётся в отчётах со своим статусом,
+                    // а не уходит вторым экземпляром в папку собственника.
+                    if (document.DuplicateOf != null)
+                    {
+                        var duplicateGroup = new DocumentGroup { Key = document.DocId };
+                        duplicateGroup.Docs.Add(document);
+                        couItems.Add(new ResultItem
+                        {
+                            Group = duplicateGroup,
+                            FileName = NameBuilder.Build(duplicateGroup, rules),
+                            Status = ItemStatus.Duplicate,
+                            Note = $"дубль {document.DuplicateOf}",
+                        });
+                        continue;
+                    }
+
                     var container = document.Field("container");
                     var owner = container.Length > 0 && cou.TryGetValue(container, out var found)
                         ? found

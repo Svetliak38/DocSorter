@@ -553,14 +553,17 @@ public partial class MainWindow : Window
     {
         foreach (var item in result.Items)
         {
-            var document = item.Docs.First();
+            // У строки может не быть документа: битый/пустой PDF остаётся в отчётах.
+            var document = item.Docs.FirstOrDefault();
             _rows.Add(new ResultRow
             {
                 FileName = item.FileName,
-                Type = document.Field("title").Length > 0 ? document.Field("title") : document.Type,
-                Customer = document.Field("customer"),
-                Number = document.Field("number"),
-                Date = document.Field("date"),
+                Type = document == null
+                    ? ""
+                    : document.Field("title").Length > 0 ? document.Field("title") : document.Type,
+                Customer = document?.Field("customer") ?? "",
+                Number = document?.Field("number") ?? "",
+                Date = document?.Field("date") ?? "",
                 ItemStatus = item.Status,
                 Status = Localization.T(StatusLabel(item.Status)),
                 Note = item.Note,
