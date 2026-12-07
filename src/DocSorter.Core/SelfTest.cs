@@ -95,6 +95,10 @@ public static class SelfTest
         Check("ГУ-27 распознан как тип",
             PageClassifier.ClassifyText(gu27Text, new Dictionary<string, DocTypeRule> { ["gu27"] = gu27 }) == "gu27");
 
+        Check("контейнер с латинской l", ContainerValidator.Find("ClCU1700643P - 45G1(30)", "x.pdf") == "CICU1700643");
+        Check("контейнер кириллицей", ContainerValidator.Find("СIСИ1700670Р - 45G1", "x.pdf") == "CICU1700670");
+        Check("контейнер с пробелом", ContainerValidator.Find("контейнер CICU 1753915", "x.pdf") == "CICU1753915");
+
         return (passed, failed);
     }
 }

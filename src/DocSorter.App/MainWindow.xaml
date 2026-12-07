@@ -104,6 +104,7 @@
 
         <Grid Grid.Row="4" Margin="0,10,0,0">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <Button x:Name="ClearButton" Content="Очистить" Click="Clear_Click" />
                 <Button x:Name="OpenFolderButton" Content="Открыть папку" Click="OpenFolder_Click" IsEnabled="False" />
                 <Button x:Name="OpenRegistryButton" Content="Открыть реестр" Click="OpenRegistry_Click" IsEnabled="False" />
                 <Button x:Name="OpenReviewButton" Content="Открыть review.csv" Click="OpenReview_Click" IsEnabled="False" />

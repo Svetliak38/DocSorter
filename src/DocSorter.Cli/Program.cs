@@ -27,6 +27,7 @@ if (argv.Count == 0 || argv.Contains("--help") || argv.Contains("-h"))
       --by-cou    раскладывать по папкам собственников из реестра (нужен --cou)
       --cou       путь к файлу реестр (xlsx или csv)
       --cou-check проверить чтение реестр: сколько записей и примеры
+      --dump-text распечатать OCR-текст PDF для отладки
       --rules     путь к rules.yaml
     """);
     return 0;
@@ -41,6 +42,23 @@ string? Option(params string[] names)
     }
 
     return null;
+}
+
+var dumpTarget = Option("--dump-text");
+if (dumpTarget != null)
+{
+    var dumpRules = RulesConfig.Load(Option("--rules") ?? Pipeline.DefaultRulesPath());
+    var dumpCache = Path.Combine(AppContext.BaseDirectory, ".docsort-dump");
+    Directory.CreateDirectory(dumpCache);
+    var dumpOcr = new OcrService(dumpRules.Ocr, dumpCache);
+    var dumpPages = await dumpOcr.ProcessPdfAsync(dumpTarget, dumpCache);
+    foreach (var page in dumpPages)
+    {
+        Console.WriteLine($"--- страница {page.Index}, тип {page.Type}, поворот {page.Angle}");
+        Console.WriteLine(page.Text);
+        Console.WriteLine($"[container] {ContainerValidator.Find(page.Text, dumpTarget)}");
+    }
+    return 0;
 }
 
 var input = argv[0];

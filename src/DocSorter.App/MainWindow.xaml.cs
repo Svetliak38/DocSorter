@@ -129,17 +129,17 @@ public partial class MainWindow : Window
         var dialog = new OpenFolderDialog { Title = "Куда складывать результат" };
         if (dialog.ShowDialog() != true) return;
 
-        if (!Pipeline.TryPrepareOutput(dialog.FolderName, out _))
+        var writable = Pipeline.TryPrepareOutput(dialog.FolderName, out var accessError);
+        if (!writable)
         {
-            MessageBox.Show(this,
-                $"В папку «{dialog.FolderName}» нет прав на запись.\n\n" +
-                "Причина обычно одна: включён контроль приложений Windows " +
-                "(Smart App Control) или антивирус — они не дают неподписанной программе " +
-                "писать в «Документы», «Изображения» и на «Рабочий стол».\n\n" +
-                "Выберите папку вне этих мест — например, рядом с программой " +
-                "или на диске D:.",
-                "DocSorter", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
+            var answer = MessageBox.Show(this,
+                $"В папку «{dialog.FolderName}» запись не удалась.\n\n" +
+                $"Причина: {accessError}\n\n" +
+                "Всё равно использовать эту папку? Если запись не пойдёт, " +
+                "результат сохранится рядом с программой.",
+                "DocSorter", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+            if (answer != MessageBoxResult.Yes) return;
         }
 
         OutputBox.Text = dialog.FolderName;
@@ -311,22 +311,70 @@ public partial class MainWindow : Window
         StatusText.Text = Localization.T("Останавливаю…");
     }
 
+    private void Clear_Click(object sender, RoutedEventArgs e)
+    {
+        LogBox.Clear();
+        ResultsGrid.ItemsSource = null;
+        _result = null;
+        OpenFolderButton.IsEnabled = false;
+        OpenRegistryButton.IsEnabled = false;
+        OpenReviewButton.IsEnabled = false;
+        Progress.Value = 0;
+        StatusText.Text = Localization.T("Готов к работе");
+    }
+
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (_result != null && Directory.Exists(_result.OutputDir))
-            Process.Start("explorer.exe", $"\"{_result.OutputDir}\"");
+        var folder = _result?.OutputDir;
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) folder = OutputBox.Text;
+
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+        {
+            MessageBox.Show(this, "Папка результата не найдена.", "DocSorter",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        OpenWithShell(folder);
+    }
+
+    /// <summary>Открывает папку или файл через проводник; ошибки показывает, а не глотает.</summary>
+    private void OpenWithShell(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        }
+        catch (Exception exception)
+        {
+            WriteLog($"open failed: {path}: {exception.Message}");
+            MessageBox.Show(this,
+                $"Не удалось открыть:\n{path}\n\n{exception.Message}",
+                "DocSorter", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void WriteLog(string message)
+    {
+        try
+        {
+            File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "DocSorter.log"),
+                $"{DateTime.Now:dd.MM.yyyy HH:mm:ss}  {message}{Environment.NewLine}");
+        }
+        catch
+        {
+            // журнал не критичен
+        }
     }
 
     private void OpenReview_Click(object sender, RoutedEventArgs e)
     {
-        if (_result?.ReviewPath is { } path && File.Exists(path))
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        if (_result?.ReviewPath is { } path && File.Exists(path)) OpenWithShell(path);
     }
 
     private void OpenRegistry_Click(object sender, RoutedEventArgs e)
     {
-        if (_result?.RegistryPath is { } path && File.Exists(path))
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        if (_result?.RegistryPath is { } path && File.Exists(path)) OpenWithShell(path);
     }
 
     private void Log(string message)

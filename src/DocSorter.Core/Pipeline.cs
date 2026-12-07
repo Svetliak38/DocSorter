@@ -66,12 +66,23 @@ public sealed class Pipeline
         CancellationToken cancellationToken = default)
     {
         var started = DateTime.UtcNow;
+
         var rules = RulesConfig.Load(options.RulesPath ?? RulesPath);
         var sourceDir = new DirectoryInfo(options.InputDir);
         if (!sourceDir.Exists) throw new DirectoryNotFoundException($"Нет папки: {options.InputDir}");
 
         var outputDir = options.OutputDir;
         var result = new PipelineResult { OutputDir = outputDir };
+        if (!options.DryRun && !TryPrepareOutput(outputDir, out var outputError))
+        {
+            var fallback = Path.Combine(AppContext.BaseDirectory, "Результат");
+            if (TryPrepareOutput(fallback, out _))
+            {
+                result.Errors.Add($"Нет прав на «{outputDir}»: {outputError} Сохраняю в «{fallback}».");
+                outputDir = fallback;
+            }
+        }
+        result.OutputDir = outputDir;
 
         var pdfs = EnumeratePdfs(sourceDir, outputDir);
         result.FilesTotal = pdfs.Count;
