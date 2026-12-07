@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private PipelineResult? _result;
     private readonly string _settingsPath;
     private bool _ready;
+    private bool _applying;
     private readonly string _fallbackSettingsPath = "";
 
     public MainWindow()
@@ -30,13 +31,15 @@ public partial class MainWindow : Window
                 "DocSorter", "settings.json");
         LoadSettings();
         ApplySkin(SkinCodes[Math.Clamp(ThemeBox.SelectedIndex, 0, SkinCodes.Length - 1)]);
+        WriteLog($"startup: theme index={ThemeBox.SelectedIndex}, item={(ThemeBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content}, lang={Localization.LanguageCode}");
         Localization.Current = (Localization.UiLanguage)LangBox.SelectedIndex;
-        Localization.Apply(this);
+        ApplyLocalization();
         _ready = true;
         Loaded += (_, _) =>
         {
-            Localization.Apply(this);
+            ApplyLocalization();
             ApplySkin(SkinCodes[Math.Clamp(ThemeBox.SelectedIndex, 0, SkinCodes.Length - 1)]);
+        WriteLog($"startup: theme index={ThemeBox.SelectedIndex}, item={(ThemeBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content}, lang={Localization.LanguageCode}");
 
             if (Environment.GetCommandLineArgs().Contains("--smoke"))
             {
@@ -47,6 +50,27 @@ public partial class MainWindow : Window
                 WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; clear={ClearButton.Content}; mode={mode}; status={StatusText.Text}; skin={ThemeBox.SelectedIndex}; langSel={((System.Windows.Controls.ComboBoxItem)LangBox.SelectedItem)?.Content}; langItems={string.Join(",", LangBox.Items.OfType<System.Windows.Controls.ComboBoxItem>().Select(i => i.Content))}; themeSel={((System.Windows.Controls.ComboBoxItem)ThemeBox.SelectedItem)?.Content}; themeIdx={ThemeBox.SelectedIndex}");
             }
         };
+    }
+
+    /// <summary>Переводит интерфейс, не сбивая выбранные пункты списков.</summary>
+    private void ApplyLocalization()
+    {
+        var theme = ThemeBox.SelectedIndex;
+        var language = LangBox.SelectedIndex;
+        var mode = ModeBox.SelectedIndex;
+
+        _applying = true;
+        try
+        {
+            Localization.Apply(this);
+        }
+        finally
+        {
+            ThemeBox.SelectedIndex = theme;
+            LangBox.SelectedIndex = language;
+            ModeBox.SelectedIndex = mode;
+            _applying = false;
+        }
     }
 
     private void LoadSettings()
@@ -78,6 +102,7 @@ public partial class MainWindow : Window
 
     private void SaveSettings()
     {
+        if (_applying) return;
         var json = JsonSerializer.Serialize(new Settings
         {
             Input = InputBox.Text,
@@ -116,11 +141,11 @@ public partial class MainWindow : Window
 
     private void Lang_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        if (!_ready || LangBox.SelectedIndex < 0) return;
+        if (!_ready || _applying || LangBox.SelectedIndex < 0) return;
         Localization.Current = (Localization.UiLanguage)LangBox.SelectedIndex;
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            Localization.Apply(this);
+            ApplyLocalization();
             WriteLog($"language -> {Localization.LanguageCode}");
             SaveSettings();
         }), System.Windows.Threading.DispatcherPriority.Background);
@@ -128,14 +153,15 @@ public partial class MainWindow : Window
 
     private void Theme_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        if (!_ready) return;
+        if (!_ready || _applying) return;
         var index = Math.Clamp(ThemeBox.SelectedIndex, 0, SkinCodes.Length - 1);
         var code = SkinCodes[index];
+        WriteLog($"theme changed: index={index}, code={code}, item={(ThemeBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content}");
 
-        // применяем после того, как ComboBox завершит выбор, иначе он откатывается
         Dispatcher.BeginInvoke(new Action(() =>
         {
             ApplySkin(code);
+            WriteLog($"theme applied: code={code}, index_now={ThemeBox.SelectedIndex}, item_now={(ThemeBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content}");
             SaveSettings();
         }), System.Windows.Threading.DispatcherPriority.Background);
     }
@@ -189,10 +215,6 @@ public partial class MainWindow : Window
     private void ApplySkin(string code)
     {
         if (!Skins.TryGetValue(code, out var palette)) palette = Skins["graphite"];
-
-        // закрываем открытые выпадающие списки, иначе они «залипают» при смене скина
-        foreach (var combo in FindAll<System.Windows.Controls.ComboBox>(this))
-            combo.IsDropDownOpen = false;
 
         var converter = new System.Windows.Media.BrushConverter();
         foreach (var (key, color) in palette)
