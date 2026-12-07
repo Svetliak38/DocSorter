@@ -14,17 +14,22 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _cancellation;
     private PipelineResult? _result;
     private readonly string _settingsPath;
+    private bool _ready;
 
     public MainWindow()
     {
         InitializeComponent();
         ResultsGrid.ItemsSource = _rows;
 
-        _settingsPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DocSorter", "settings.json");
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        _settingsPath = string.IsNullOrWhiteSpace(appData)
+            ? Path.Combine(AppContext.BaseDirectory, "settings.json")
+            : Path.Combine(appData, "DocSorter", "settings.json");
         LoadSettings();
+        ApplyTheme(ThemeBox.SelectedIndex == 1);
         Localization.Current = (Localization.UiLanguage)LangBox.SelectedIndex;
         Localization.Apply(this);
+        _ready = true;
     }
 
     private void LoadSettings()
@@ -34,9 +39,13 @@ public partial class MainWindow : Window
             if (!File.Exists(_settingsPath)) return;
             var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(_settingsPath));
             if (settings == null) return;
+
             InputBox.Text = settings.Input ?? "";
             OutputBox.Text = settings.Output ?? "";
             SplitBox.IsChecked = settings.Split;
+            CouBox.Text = settings.Cou ?? "";
+            ThemeBox.SelectedIndex = settings.Theme == "dark" ? 1 : 0;
+            LangBox.SelectedIndex = settings.Lang switch { "en" => 1, "zh" => 2, _ => 0 };
         }
         catch (Exception)
         {
@@ -46,22 +55,31 @@ public partial class MainWindow : Window
 
     private void SaveSettings()
     {
+        var json = JsonSerializer.Serialize(new Settings
+        {
+            Input = InputBox.Text,
+            Output = OutputBox.Text,
+            Split = SplitBox.IsChecked == true,
+            Cou = CouBox.Text,
+            Theme = ThemeBox.SelectedIndex == 1 ? "dark" : "light",
+            Lang = Localization.LanguageCode,
+        }, new JsonSerializerOptions { WriteIndented = true });
+
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
-            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(new Settings
-            {
-                Input = InputBox.Text,
-                Output = OutputBox.Text,
-                Split = SplitBox.IsChecked == true,
-                Cou = CouBox.Text,
-                Theme = ThemeBox.SelectedIndex == 1 ? "dark" : "light",
-                Lang = Localization.LanguageCode,
-            }, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(_settingsPath, json);
         }
         catch (Exception)
         {
-            // настройки не критичны
+            try
+            {
+                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "settings.json"), json);
+            }
+            catch
+            {
+                // настройки не критичны
+            }
         }
     }
 
@@ -74,7 +92,7 @@ public partial class MainWindow : Window
 
     private void Lang_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        if (LangBox.SelectedIndex < 0) return;
+        if (!_ready || LangBox.SelectedIndex < 0) return;
         Localization.Current = (Localization.UiLanguage)LangBox.SelectedIndex;
         Localization.Apply(this);
         SaveSettings();
@@ -82,6 +100,7 @@ public partial class MainWindow : Window
 
     private void Theme_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
+        if (!_ready) return;
         ApplyTheme(ThemeBox.SelectedIndex == 1);
         SaveSettings();
     }
