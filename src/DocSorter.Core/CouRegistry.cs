@@ -50,13 +50,20 @@ public static class CouRegistry
             ? LoadExcel(path)
             : LoadCsv(path);
 
-        if (data.Count == 0)
+        if (data.Count == 0 && data.Ambiguous.Count == 0 && data.NoOwner.Count == 0)
         {
             var reason = data.Warnings.Count > 0
                 ? string.Join("; ", data.Warnings.Take(3))
                 : "колонки «Номер контейнера» и «Собственник» не найдены";
             throw new InvalidDataException(
                 "В реестр не найдено ни одной пары «номер контейнера — собственник». " + reason + ".");
+        }
+
+        if (data.Count == 0)
+        {
+            // Реестр прочитан, но однозначных собственников нет: не падаем,
+            // а отправляем все документы на проверку с причинами.
+            data.Warnings.Add("однозначных собственников нет: все контейнеры спорные или без собственника");
         }
 
         return data;

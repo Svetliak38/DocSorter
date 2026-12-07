@@ -156,6 +156,7 @@ public static class GroupBuilder
             // Сначала кандидаты по всем признакам, потом противоречия и однозначность:
             // результат не должен зависеть от порядка проверок и порядка файлов.
             var links = new Dictionary<DocumentItem, DocumentItem>();
+            var candidatesByInvoice = new Dictionary<DocumentItem, List<DocumentItem>>();
             var reasons = new Dictionary<DocumentItem, string>();
 
             foreach (var invoice in invoices)
@@ -167,6 +168,7 @@ public static class GroupBuilder
                                 references.Contains(a.Field("number").TrimStart('0')))
                     .ToList();
                 var union = byRealization.Concat(byReference).Distinct().ToList();
+                candidatesByInvoice[invoice] = union;
 
                 if (byRealization.Count > 0 && byReference.Count > 0 && union.Count > 1)
                 {
@@ -188,9 +190,12 @@ public static class GroupBuilder
                 }
             }
 
-            // На один акт не может претендовать больше одного счёта.
-            var claimed = links.GroupBy(pair => pair.Value)
-                .Where(group => group.Count() > 1)
+            // Претензии на акт считаем по ВСЕМ кандидатам, включая спорные счета:
+            // счёт с двумя ссылками тоже претендует, иначе второй счёт заберёт акт.
+            var claimed = candidatesByInvoice
+                .SelectMany(pair => pair.Value.Select(act => (Act: act, Invoice: pair.Key)))
+                .GroupBy(item => item.Act)
+                .Where(group => group.Select(item => item.Invoice).Distinct().Count() > 1)
                 .Select(group => group.Key)
                 .ToHashSet();
 
