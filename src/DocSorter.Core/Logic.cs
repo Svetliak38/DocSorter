@@ -167,8 +167,16 @@ public static class GroupBuilder
                 foreach (var document in items) remaining.Remove(document);
             }
 
-            // 2) Единственное однозначное соответствие: один акт и один счёт на ИНН.
-            if (remaining.Count == 2 &&
+            // 2) Единственная пара — только если нет противоречащих реквизитов:
+            // два разных договора означают разные сделки, даже если пара одна.
+            var contracts = remaining
+                .Select(d => d.Field("contract"))
+                .Where(value => value.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (contracts.Count <= 1 &&
+                remaining.Count == 2 &&
                 remaining.Count(d => d.Type == "act") == 1 &&
                 remaining.Count(d => d.Type == "invoice") == 1)
             {
@@ -178,29 +186,29 @@ public static class GroupBuilder
                 continue;
             }
 
-            // 3) Кандидатов несколько — не склеиваем: каждый документ на проверку.
+            // 3) Кандидатов несколько или реквизиты противоречат — не склеиваем.
+            var reason = contracts.Count > 1
+                ? $"разные договоры ({string.Join(", ", contracts)}) — связь не подтверждена"
+                : docs.Count > 1
+                    ? $"несколько кандидатов по ИНН {innGroup.Key} — нужен общий реквизит сделки"
+                    : null;
+
             foreach (var document in remaining)
             {
                 var single = new DocumentGroup { Key = $"{document.Type}:{document.DocId}" };
                 single.Docs.Add(document);
-                if (docs.Count > 1)
-                    single.Ambiguous = $"несколько кандидатов по ИНН {innGroup.Key} — нужен общий реквизит сделки";
+                single.Ambiguous = reason;
                 groups.Add(single);
             }
         }
+        // Без ИНН связь не доказана: совпадения фамилии недостаточно, чтобы
+        // вложить счёт в уже собранный комплект. Каждый документ — отдельно.
         foreach (var document in paired.Where(d => d.Field("inn").Length == 0))
         {
-            var surname = Surname(document);
-            var group = surname.Length > 0
-                ? groups.FirstOrDefault(g => g.Docs.Any(d => Surname(d) == surname))
-                : null;
-            if (group == null)
-            {
-                group = new DocumentGroup { Key = "name:" + (surname.Length > 0 ? surname : document.DocId) };
-                groups.Add(group);
-            }
-
-            group.Docs.Add(document);
+            var single = new DocumentGroup { Key = $"noinn:{document.Type}:{document.DocId}" };
+            single.Docs.Add(document);
+            single.Ambiguous = "ИНН не найден — связь акта и счёта-фактуры не подтверждена";
+            groups.Add(single);
         }
 
         foreach (var document in others)
