@@ -4,12 +4,15 @@
     <Application.Resources>
         <SolidColorBrush x:Key="WindowBg" Color="#FFFFFF" />
         <SolidColorBrush x:Key="WindowFg" Color="#1A1A1A" />
+        <SolidColorBrush x:Key="MutedFg" Color="#666666" />
         <SolidColorBrush x:Key="InputBg" Color="#FFFFFF" />
         <SolidColorBrush x:Key="InputFg" Color="#1A1A1A" />
         <SolidColorBrush x:Key="GridBg" Color="#FFFFFF" />
         <SolidColorBrush x:Key="GridAlt" Color="#F7F7F7" />
         <SolidColorBrush x:Key="GridFg" Color="#1A1A1A" />
         <SolidColorBrush x:Key="PanelBg" Color="#F2F2F2" />
+        <SolidColorBrush x:Key="Line" Color="#C8C8C8" />
+        <SolidColorBrush x:Key="HoverBg" Color="#DCE9F7" />
 
         <Style TargetType="Button">
             <Setter Property="Padding" Value="14,6" />
@@ -20,12 +23,22 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Background" Value="{DynamicResource InputBg}" />
             <Setter Property="Foreground" Value="{DynamicResource InputFg}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
         </Style>
         <Style TargetType="DataGrid">
             <Setter Property="Background" Value="{DynamicResource GridBg}" />
             <Setter Property="Foreground" Value="{DynamicResource GridFg}" />
             <Setter Property="RowBackground" Value="{DynamicResource GridBg}" />
             <Setter Property="AlternatingRowBackground" Value="{DynamicResource GridAlt}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+        </Style>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{DynamicResource PanelBg}" />
+            <Setter Property="Foreground" Value="{DynamicResource GridFg}" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+            <Setter Property="BorderThickness" Value="0,0,1,1" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style TargetType="GroupBox">
             <Setter Property="Foreground" Value="{DynamicResource WindowFg}" />
@@ -33,9 +46,70 @@
         <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="{DynamicResource WindowFg}" />
         </Style>
+
         <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="{DynamicResource InputFg}" />
+            <Setter Property="Background" Value="{DynamicResource InputBg}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="{DynamicResource InputBg}"
+                                                BorderBrush="{DynamicResource Line}" BorderThickness="1" />
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter Margin="8,3,26,3" VerticalAlignment="Center"
+                                              IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
+                            <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
+                                  Data="M0,0 L4,4 L8,0" Stroke="{DynamicResource InputFg}" StrokeThickness="1.5"
+                                  IsHitTestVisible="False" />
+                            <ToggleButton Focusable="False" ClickMode="Press" Background="Transparent" BorderThickness="0"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
+                            <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom"
+                                   AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                                <Border Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource Line}"
+                                        BorderThickness="1" MinWidth="{TemplateBinding ActualWidth}"
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                    <ScrollViewer>
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ComboBoxItem">
             <Setter Property="Background" Value="{DynamicResource InputBg}" />
             <Setter Property="Foreground" Value="{DynamicResource InputFg}" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBg}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBg}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Application.Resources>
 </Application>

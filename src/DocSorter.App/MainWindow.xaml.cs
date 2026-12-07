@@ -94,14 +94,16 @@ public partial class MainWindow : Window
                 ["WindowBg"] = "#1E1E1E", ["WindowFg"] = "#EEEEEE",
                 ["InputBg"] = "#2D2D30", ["InputFg"] = "#EEEEEE",
                 ["GridBg"] = "#252526", ["GridAlt"] = "#2D2D30", ["GridFg"] = "#EEEEEE",
-                ["PanelBg"] = "#2D2D30",
+                ["PanelBg"] = "#2D2D30", ["MutedFg"] = "#B8B8B8",
+                ["Line"] = "#555555", ["HoverBg"] = "#3A5A7A",
             }
             : new Dictionary<string, string>
             {
                 ["WindowBg"] = "#FFFFFF", ["WindowFg"] = "#1A1A1A",
                 ["InputBg"] = "#FFFFFF", ["InputFg"] = "#1A1A1A",
                 ["GridBg"] = "#FFFFFF", ["GridAlt"] = "#F7F7F7", ["GridFg"] = "#1A1A1A",
-                ["PanelBg"] = "#F2F2F2",
+                ["PanelBg"] = "#F2F2F2", ["MutedFg"] = "#666666",
+                ["Line"] = "#C8C8C8", ["HoverBg"] = "#DCE9F7",
             };
 
         var converter = new System.Windows.Media.BrushConverter();

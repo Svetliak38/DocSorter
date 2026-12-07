@@ -74,7 +74,7 @@
 
         <StackPanel Grid.Row="2" Margin="0,0,0,8">
             <ProgressBar x:Name="Progress" Height="8" />
-            <TextBlock x:Name="StatusText" Text="Готов к работе" Margin="0,6,0,0" Foreground="#555" />
+            <TextBlock x:Name="StatusText" Text="Готов к работе" Margin="0,6,0,0" Foreground="{DynamicResource MutedFg}" />
         </StackPanel>
 
         <!-- Результаты и журнал -->
@@ -86,7 +86,7 @@
 
             <DataGrid Grid.Row="0" x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True"
                       CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                      AlternatingRowBackground="#F7F7F7" RowHeight="26">
+                      RowHeight="26">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Файл" Binding="{Binding FileName}" Width="2.2*" />
                     <DataGridTextColumn Header="Тип" Binding="{Binding Type}" Width="130" />
