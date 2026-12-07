@@ -88,6 +88,7 @@ public partial class MainWindow : Window
         var dialog = new OpenFolderDialog { Title = "Папка со сканами" };
         if (dialog.ShowDialog() != true) return;
         InputBox.Text = dialog.FolderName;
+        SaveSettings();
     }
 
     private void Lang_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -162,6 +163,7 @@ public partial class MainWindow : Window
         }
 
         OutputBox.Text = dialog.FolderName;
+        SaveSettings();
     }
 
     private async void Run_Click(object sender, RoutedEventArgs e)
