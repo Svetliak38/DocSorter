@@ -12,7 +12,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>DocSorter</AssemblyName>
     <RootNamespace>DocSorter.App</RootNamespace>
-    <Version>0.3.0</Version>
+    <Version>0.3.1</Version>
     <Product>DocSorter</Product>
     <Company>DocSorter</Company>
     <Description>Сортировка PDF-документов: комплекты, имена, реестр</Description>

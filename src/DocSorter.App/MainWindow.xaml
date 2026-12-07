@@ -112,6 +112,7 @@
                 <Button x:Name="OpenFolderButton" Content="Открыть папку" Click="OpenFolder_Click" IsEnabled="False" />
                 <Button x:Name="OpenRegistryButton" Content="Открыть реестр" Click="OpenRegistry_Click" IsEnabled="False" />
                 <Button x:Name="OpenReviewButton" Content="Открыть review.csv" Click="OpenReview_Click" IsEnabled="False" />
+                <Button x:Name="UpdateButton" Content="Проверить обновления" Click="Update_Click" />
             </StackPanel>
             <TextBlock Text="© Svetliak" HorizontalAlignment="Right" VerticalAlignment="Center"
                        FontSize="12" Opacity="0.7" />

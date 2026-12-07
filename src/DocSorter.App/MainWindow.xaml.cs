@@ -10,6 +10,12 @@ namespace DocSorter.App;
 
 public partial class MainWindow : Window
 {
+    private const string ReleaseApi = "https://api.github.com/repos/Svetliak38/DocSorter/releases/latest";
+    private const string ReleasesPage = "https://github.com/Svetliak38/DocSorter/releases/latest";
+
+    private static readonly string AppVersion =
+        System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
+
     private readonly ObservableCollection<ResultRow> _rows = new();
     private CancellationTokenSource? _cancellation;
     private PipelineResult? _result;
@@ -51,6 +57,61 @@ public partial class MainWindow : Window
                 WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; clear={ClearButton.Content}; mode={mode}; status={StatusText.Text}; skin={ThemeBox.SelectedIndex}; langSel={((System.Windows.Controls.ComboBoxItem)LangBox.SelectedItem)?.Content}; langItems={string.Join(",", LangBox.Items.OfType<System.Windows.Controls.ComboBoxItem>().Select(i => i.Content))}; themeSel={((System.Windows.Controls.ComboBoxItem)ThemeBox.SelectedItem)?.Content}; drawn={(ThemeBox.Template.FindName("SelectedText", ThemeBox) as System.Windows.Controls.TextBlock)?.Text}; themeIdx={ThemeBox.SelectedIndex}");
             }
         };
+    }
+
+    private void UpdateTitle()
+    {
+        Title = $"DocSorter {AppVersion} beta — {Localization.T("сортировка документов")}";
+    }
+
+    private async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateButton.IsEnabled = false;
+        StatusText.Text = "Проверяю обновления…";
+
+        try
+        {
+            using var http = new System.Net.Http.HttpClient();
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("DocSorter");
+            http.Timeout = TimeSpan.FromSeconds(20);
+
+            var json = await http.GetStringAsync(ReleaseApi);
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+
+            var tag = (document.RootElement.GetProperty("tag_name").GetString() ?? "").TrimStart('v', 'V');
+            var page = document.RootElement.TryGetProperty("html_url", out var html)
+                ? html.GetString() ?? ReleasesPage
+                : ReleasesPage;
+
+            if (Version.TryParse(tag, out var latest) && latest > new Version(AppVersion))
+            {
+                var answer = MessageBox.Show(this,
+                    $"Доступна новая версия: {tag}.\nУстановлена: {AppVersion}.\n\nОткрыть страницу загрузки?",
+                    "DocSorter", MessageBoxButton.YesNo, MessageBoxImage.Information);
+
+                if (answer == MessageBoxResult.Yes)
+                    Process.Start(new ProcessStartInfo(page) { UseShellExecute = true });
+            }
+            else
+            {
+                MessageBox.Show(this,
+                    $"Установлена последняя версия: {AppVersion} beta.",
+                    "DocSorter", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        catch (Exception exception)
+        {
+            WriteLog($"update check failed: {exception.Message}");
+            MessageBox.Show(this,
+                $"Не удалось проверить обновления.\n\n{exception.Message}\n\n" +
+                "Проверьте интернет или откройте страницу релизов вручную.",
+                "DocSorter", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            UpdateButton.IsEnabled = true;
+            StatusText.Text = Localization.T("Готов к работе");
+        }
     }
 
     private void Mode_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -109,6 +170,7 @@ public partial class MainWindow : Window
             _applying = false;
 
             UpdateComboTexts();
+            UpdateTitle();
         }
     }
 
