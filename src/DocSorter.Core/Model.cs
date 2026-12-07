@@ -30,6 +30,9 @@ public sealed class PageRef
     /// <summary>Текст взят из слоя PDF, а не распознан: такую страницу можно копировать, а не рендерить.</summary>
     public bool HasTextLayer { get; set; }
 
+    /// <summary>КТК, восстановленный повторным OCR; отдельно от текста страницы.</summary>
+    public string ContainerOverride { get; set; } = "";
+
     public bool IsBlank => Text.Trim().Length < 20;
 }
 

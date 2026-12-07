@@ -135,8 +135,10 @@ public static class FieldExtractor
         document.Fields["date"] = date;
         document.Fields["amount"] = FindAmount(text);
         document.Fields["wagon"] = FindWagon(text);
-        document.Fields["container"] = ContainerValidator.Find(text,
-            document.Pages.Count > 0 ? document.Pages[0].SourcePath : "");
+        var container = document.Pages.Count > 0 ? document.Pages[0].ContainerOverride : "";
+        if (container.Length == 0)
+            container = ContainerValidator.Find(text, document.Pages.Count > 0 ? document.Pages[0].SourcePath : "");
+        document.Fields["container"] = container;
         document.Fields["title"] = typeRule?.Title ?? document.Type;
         document.Fields["contract"] = FindContract(text);
         document.Fields["realization"] = FindRealization(text);

@@ -158,6 +158,12 @@ public sealed class OcrService
                         {
                             foreach (var line in body[..marker].Split('\n'))
                             {
+                                if (line.StartsWith("CONTAINER=", StringComparison.Ordinal))
+                                {
+                                    pageRef.ContainerOverride = line["CONTAINER=".Length..];
+                                    continue;
+                                }
+
                                 var parts = line.Split('\t');
                                 if (parts.Length != 6 || parts[0] != "W") continue;
                                 if (!double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var x)) continue;
@@ -229,11 +235,16 @@ public sealed class OcrService
                 (pageRef.Text.Contains("45G", StringComparison.OrdinalIgnoreCase) ||
                  pageRef.Text.Contains("накладн", StringComparison.OrdinalIgnoreCase) ||
                  pageRef.Text.Contains("онтейнер", StringComparison.OrdinalIgnoreCase)) &&
-                ContainerValidator.Find(pageRef.Text, pdfPath).Length == 0)
+                ContainerValidator.FindInText(pageRef.Text).Length == 0)
             {
                 var larger = RecognizeLarger(pdfPath, index, pageRef.Angle, actualWidth, actualHeight);
-                if (larger != null && ContainerValidator.Find(larger, pdfPath).Length > 0)
-                    pageRef.Text = larger;
+                if (larger != null)
+                {
+                    // Текст и слова первого прохода не трогаем: повторный OCR нужен
+                    // только для КТК, иначе поиск в выходном PDF теряет координаты.
+                    var recovered = ContainerValidator.FindInText(larger);
+                    if (recovered.Length > 0) pageRef.ContainerOverride = recovered;
+                }
             }
 
             if (needsOcr)
@@ -242,6 +253,7 @@ public sealed class OcrService
                 {
                     var cache = new StringBuilder();
                     cache.Append("ANGLE=").Append(pageRef.Angle).Append('\n');
+                    if (pageRef.ContainerOverride.Length > 0) cache.Append("CONTAINER=").Append(pageRef.ContainerOverride).Append('\n');
                     foreach (var word in pageRef.Words)
                     {
                         cache.Append("W\t").Append(word.Text.Replace('\t', ' ')).Append('\t')

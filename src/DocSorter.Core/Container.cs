@@ -66,12 +66,11 @@ public static class ContainerValidator
     /// В тексте допускаются пробелы, кириллические похожие буквы и OCR-ошибки:
     /// «ClCU1700643», «СIСИ1700670Р», «CICU 1700643».
     /// </summary>
-    public static string Find(string text, string sourcePath)
+    /// <summary>Контейнер только из текста (без имени файла).</summary>
+    public static string FindInText(string text)
     {
         var normalized = Normalize(text ?? "");
         var candidates = Candidates(normalized);
-
-        // 1) сначала валидные, лучшие по контексту («45G», слово «контейнер»)
         var valid = candidates
             .Where(item => IsValid(item.Code))
             .OrderByDescending(item => item.Score)
@@ -79,12 +78,19 @@ public static class ContainerValidator
             .FirstOrDefault();
         if (valid.Code != null) return valid.Code;
 
-        // 2) затем варианты с исправлением похожих символов
         foreach (var item in candidates.OrderByDescending(item => item.Score).ThenByDescending(item => item.Count))
         {
             var fixedCode = Fix(item.Code);
             if (fixedCode != null) return fixedCode;
         }
+
+        return "";
+    }
+
+    public static string Find(string text, string sourcePath)
+    {
+        var fromText = FindInText(text);
+        if (fromText.Length > 0) return fromText;
 
         // Имя файла — только если в тексте контейнера нет: иначе имя подменяло бы
         // настоящий контейнер документа и уводило файл чужому собственнику.
