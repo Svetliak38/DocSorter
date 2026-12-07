@@ -37,7 +37,7 @@ public partial class MainWindow : Window
             if (Environment.GetCommandLineArgs().Contains("--smoke"))
             {
                 var mode = (ModeBox.Items[0] as System.Windows.Controls.ComboBoxItem)?.Content;
-                WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; mode={mode}; status={StatusText.Text}");
+                WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; clear={ClearButton.Content}; mode={mode}; status={StatusText.Text}");
             }
         };
     }

@@ -45,6 +45,7 @@ public static class Localization
         ["Дата"] = ("Date", "日期"),
         ["Статус"] = ("Status", "状态"),
         ["Комментарий"] = ("Comment", "备注"),
+        ["Очистить"] = ("Clear", "清除"),
         ["Открыть папку"] = ("Open folder", "打开文件夹"),
         ["Открыть реестр"] = ("Open registry", "打开登记表"),
         ["Открыть review.csv"] = ("Open review.csv", "打开 review.csv"),
