@@ -8,7 +8,7 @@ builds sets, creates owner folders and an Excel registry. No cloud, no internet.
 - Recognizes СМГС (international rail waybill), ГУ-27 (domestic rail waybill),
   ГУ-2б (wagon release notice), bill of lading, acts and invoices.
 - Modes: sets (act + invoice per customer), single PDF, pairs (sheet + reverse),
-  by container-owner registry (КОУ), sort by document type.
+  by container-owner registry (реестр), sort by document type.
 - Output: renamed PDFs, Реестр.xlsx, manifest.csv, review.csv.
 - Source files are never modified.
 

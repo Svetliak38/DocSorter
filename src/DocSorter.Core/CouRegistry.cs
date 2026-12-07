@@ -4,7 +4,7 @@ using ClosedXML.Excel;
 
 namespace DocSorter.Core;
 
-/// <summary>КОУ: соответствие «номер КТК (контейнера) → собственник».</summary>
+/// <summary>реестр: соответствие «номер КТК (контейнера) → собственник».</summary>
 public static class CouRegistry
 {
     private static readonly string[] ContainerColumns =
@@ -22,7 +22,7 @@ public static class CouRegistry
     public static Dictionary<string, string> Load(string path)
     {
         if (!File.Exists(path))
-            throw new FileNotFoundException($"Не найден файл КОУ: {path}", path);
+            throw new FileNotFoundException($"Не найден файл реестр: {path}", path);
 
         var extension = Path.GetExtension(path).ToLowerInvariant();
         var result = extension is ".xlsx" or ".xlsm"
@@ -31,7 +31,7 @@ public static class CouRegistry
 
         if (result.Count == 0)
             throw new InvalidDataException(
-                "В КОУ не найдено ни одной пары «номер контейнера — собственник». " +
+                "В реестр не найдено ни одной пары «номер контейнера — собственник». " +
                 "Проверьте колонки «Номер контейнера» и «Собственник».");
 
         return result;

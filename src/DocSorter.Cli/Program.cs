@@ -24,9 +24,9 @@ if (argv.Count == 0 || argv.Contains("--help") || argv.Contains("-h"))
       --single    склеить все страницы в один PDF
       --pairs     делить на пары: основной лист + оборот
       --sort      разложить по папкам типов документов
-      --by-cou    раскладывать по папкам собственников из КОУ (нужен --cou)
-      --cou       путь к файлу КОУ (xlsx или csv)
-      --cou-check проверить чтение КОУ: сколько записей и примеры
+      --by-cou    раскладывать по папкам собственников из реестра (нужен --cou)
+      --cou       путь к файлу реестр (xlsx или csv)
+      --cou-check проверить чтение реестр: сколько записей и примеры
       --rules     путь к rules.yaml
     """);
     return 0;
@@ -63,12 +63,12 @@ if (argv.Contains("--cou-check"))
     var checkPath = Option("--cou");
     if (checkPath == null)
     {
-        Console.WriteLine("Укажите файл: --cou-check --cou <КОУ.xlsx>");
+        Console.WriteLine("Укажите файл: --cou-check --cou <реестр.xlsx>");
         return 1;
     }
 
     var map = CouRegistry.Load(checkPath);
-    Console.WriteLine($"Записей в КОУ: {map.Count}");
+    Console.WriteLine($"Записей в реестре: {map.Count}");
     foreach (var pair in map.Take(5)) Console.WriteLine($"  {pair.Key} -> {pair.Value}");
     Console.WriteLine($"Собственников: {map.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count()}");
     return 0;

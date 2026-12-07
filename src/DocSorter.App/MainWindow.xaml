@@ -52,7 +52,7 @@
                 <ComboBoxItem Content="Комплекты: акт + счёт-фактура по заказчикам" />
                 <ComboBoxItem Content="Один PDF: склеить все страницы подряд" />
                 <ComboBoxItem Content="Пары: основной лист + оборот (2 стр.)" />
-                <ComboBoxItem Content="По КОУ: папки по собственникам контейнеров" />
+                <ComboBoxItem Content="По реестру: папки по собственникам контейнеров" />
                 <ComboBoxItem Content="Сортировка по типам: разложить по папкам" />
             </ComboBox>
             <CheckBox x:Name="SplitBox" Content="Делить блоки"

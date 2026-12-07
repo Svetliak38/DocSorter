@@ -5,7 +5,7 @@ public enum OutputMode
     Sets,     // комплекты по заказчикам
     Single,   // всё в один PDF
     Pairs,    // делить на пары: основной лист + оборот
-    ByCou,    // раскладывать по папкам собственников из КОУ
+    ByCou,    // раскладывать по папкам собственников из реестра
     SortByType, // просто разложить по папкам типов
 }
 
@@ -138,7 +138,7 @@ public sealed class Pipeline
             if (options.Mode == OutputMode.ByCou)
             {
                 if (string.IsNullOrWhiteSpace(options.CouPath))
-                    throw new InvalidOperationException("Не выбран файл КОУ");
+                    throw new InvalidOperationException("Не выбран файл реестр");
 
                 var cou = CouRegistry.Load(options.CouPath!);
 
@@ -156,7 +156,7 @@ public sealed class Pipeline
                     var container = document.Field("container");
                     var owner = container.Length > 0 && cou.TryGetValue(container, out var found)
                         ? found
-                        : "Не найдено в КОУ";
+                        : "Не найдено в реестре";
 
                     document.Fields["owner"] = owner;
 

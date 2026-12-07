@@ -30,7 +30,7 @@ public static class Localization
         ["Комплекты: акт + счёт-фактура по заказчикам"] = ("Sets: act + invoice per customer", "套件：按客户合并验收单和发票"),
         ["Один PDF: склеить все страницы подряд"] = ("Single PDF: merge all pages", "单个 PDF：按顺序合并所有页面"),
         ["Пары: основной лист + оборот (2 стр.)"] = ("Pairs: main sheet + reverse (2 pages)", "成对：主页 + 背面（2 页）"),
-        ["По КОУ: папки по собственникам контейнеров"] = ("By registry: folders by container owner", "按登记表：按集装箱所有者分文件夹"),
+        ["По реестру: папки по собственникам контейнеров"] = ("By registry: folders by container owner", "按登记表：按集装箱所有者分文件夹"),
         ["Сортировка по типам: разложить по папкам"] = ("Sort by type: split into folders", "按类型排序：分文件夹"),
         ["Делить блоки"] = ("Split blocks", "拆分批次"),
         ["Тема:"] = ("Theme:", "主题："),

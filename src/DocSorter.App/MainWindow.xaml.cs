@@ -116,7 +116,7 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Файл КОУ (Excel или CSV)",
+            Title = "Файл реестр (Excel или CSV)",
             Filter = "Таблицы (*.xlsx;*.xlsm;*.csv)|*.xlsx;*.xlsm;*.csv|Все файлы (*.*)|*.*",
         };
         if (dialog.ShowDialog() == true) CouBox.Text = dialog.FileName;
