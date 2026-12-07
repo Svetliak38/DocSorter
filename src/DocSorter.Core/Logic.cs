@@ -208,37 +208,65 @@ public static class DuplicateDetector
 
         foreach (var document in documents)
         {
-            var target = document.Pages[0].ImagePath;
-            var hash = HashFile(target);
-
-            if (byHash.TryGetValue(hash, out var first))
+            // Хэш по всем страницам: одинаковый титульный лист с разными приложениями — не дубль.
+            var hash = HashDocument(document);
+            if (hash != null && byHash.TryGetValue(hash, out var firstByHash))
             {
-                document.DuplicateOf = first;
+                document.DuplicateOf = firstByHash;
                 continue;
             }
 
-            byHash[hash] = document.DocId;
+            if (hash != null) byHash[hash] = document.DocId;
 
-            if (document.Type != "unknown" && document.Field("number").Length > 0)
+            var inn = document.Field("inn");
+            var number = document.Field("number");
+            var date = document.Field("date");
+            var customer = document.Field("customer");
+
+            // Логический ключ — только при достаточных реквизитах: пустые ИНН и дата
+            // иначе склеивают документы разных контрагентов с одинаковым номером.
+            if (document.Type == "unknown" || number.Length == 0) continue;
+            if (inn.Length == 0 && date.Length == 0 && customer.Length == 0) continue;
+
+            var key = string.Join("|", document.Type, inn, number, date, customer.ToLowerInvariant());
+            if (byKey.TryGetValue(key, out var duplicate))
             {
-                var key = string.Join("|", document.Type, document.Field("inn"),
-                    document.Field("number"), document.Field("date"));
-                if (byKey.TryGetValue(key, out var duplicate))
-                {
-                    document.DuplicateOf = duplicate;
-                    continue;
-                }
-
-                byKey[key] = document.DocId;
+                document.DuplicateOf = duplicate;
+                continue;
             }
+
+            byKey[key] = document.DocId;
         }
     }
 
-    private static string HashFile(string path)
+    /// <summary>SHA-256 по изображениям всех страниц; null — если файла страницы нет.</summary>
+    private static string? HashDocument(DocumentItem document)
     {
-        using var sha = SHA256.Create();
-        using var stream = File.OpenRead(path);
-        return Convert.ToHexString(sha.ComputeHash(stream));
+        if (document.Pages.Count == 0) return null;
+        try
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            foreach (var page in document.Pages)
+            {
+                if (string.IsNullOrEmpty(page.ImagePath) || !File.Exists(page.ImagePath)) return null;
+                using var stream = File.OpenRead(page.ImagePath);
+                var buffer = new byte[81920];
+                int read;
+                while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+                    hash.AppendData(buffer, 0, read);
+                hash.AppendData(new[] { (byte)'|' });
+            }
+
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 }
 

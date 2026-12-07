@@ -153,6 +153,39 @@ public static class SelfTest
             try { if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true); } catch { }
         }
 
+        // Дубли: одинаковый номер у разных заказчиков — не дубль (ревью 08.12.2026)
+        DocumentItem Doc(string id, string number, string customer)
+        {
+            var doc = new DocumentItem { DocId = id, Type = "act" };
+            doc.Fields["number"] = number;
+            doc.Fields["customer"] = customer;
+            return doc;
+        }
+        var d1 = Doc("D0001", "123", "ООО Альфа");
+        var d2 = Doc("D0002", "123", "ООО Бета");
+        var d3 = Doc("D0003", "123", "ООО Альфа");
+        DuplicateDetector.Mark(new List<DocumentItem> { d1, d2, d3 });
+        Check("одинаковый номер у разных заказчиков — не дубль", d2.DuplicateOf == null);
+        Check("одинаковые реквизиты — дубль", d3.DuplicateOf == "D0001");
+
+        // CSV: имя файла с «;» не сдвигает колонки (ревью 08.12.2026)
+        var csvDoc = new DocumentItem { DocId = "D1", Type = "act" };
+        csvDoc.Fields["number"] = "1";
+        var csvGroup = new DocumentGroup { Key = "k" };
+        csvGroup.Docs.Add(csvDoc);
+        var csvItem = new ResultItem { Group = csvGroup, FileName = "акт;1.pdf", Status = ItemStatus.Ok };
+        var csvPath = Path.Combine(AppContext.BaseDirectory, "selftest-csv-" + Guid.NewGuid().ToString("N") + ".csv");
+        try
+        {
+            ManifestWriter.WriteManifest(csvPath, new[] { csvItem });
+            var csvLine = File.ReadAllLines(csvPath)[1];
+            Check("имя с «;» экранируется кавычками", csvLine.Contains("\"акт;1.pdf\""));
+        }
+        finally
+        {
+            try { if (File.Exists(csvPath)) File.Delete(csvPath); } catch { }
+        }
+
         return (passed, failed);
     }
 }

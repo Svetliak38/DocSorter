@@ -216,16 +216,16 @@ public static class ManifestWriter
             // всё равно остаётся в манифесте: «не потерять ни одного файла» (ТЗ, KPI).
             if (!item.Docs.Any())
             {
-                builder.AppendLine(string.Join(';',
-                    "", "", item.FileName, item.Status.ToString(), 0, item.FileName, item.Note));
+                builder.AppendLine(JoinCsv(
+                    "", "", item.FileName, item.Status.ToString(), "0", item.FileName, item.Note));
                 continue;
             }
 
             foreach (var document in item.Docs)
             {
-                builder.AppendLine(string.Join(';',
+                builder.AppendLine(JoinCsv(
                     document.DocId, document.Type, item.FileName, item.Status.ToString(),
-                    document.Pages.Count,
+                    document.Pages.Count.ToString(),
                     string.Join("; ", document.Pages.Select(p => Path.GetFileName(p.SourcePath)).Distinct()),
                     string.Join("; ", document.Issues)));
             }
@@ -242,7 +242,7 @@ public static class ManifestWriter
         {
             if (!item.Docs.Any())
             {
-                builder.AppendLine(string.Join(';', "", "", item.Note, item.FileName, ""));
+                builder.AppendLine(JoinCsv("", "", item.Note, item.FileName, ""));
                 continue;
             }
 
@@ -251,7 +251,7 @@ public static class ManifestWriter
                 var reasons = document.Issues.Count > 0 ? string.Join("; ", document.Issues) : item.Note;
                 var fragment = string.Join(" ", document.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
                 if (fragment.Length > 300) fragment = fragment[..300];
-                builder.AppendLine(string.Join(';',
+                builder.AppendLine(JoinCsv(
                     document.DocId, document.Type, reasons,
                     string.Join("; ", document.Pages.Select(p => Path.GetFileName(p.SourcePath)).Distinct()),
                     fragment));
@@ -260,6 +260,16 @@ public static class ManifestWriter
 
         File.WriteAllText(path, builder.ToString(), new UTF8Encoding(true));
     }
+
+    /// <summary>Поле CSV: кавычки, если внутри «;», кавычка или перевод строки (RFC 4180).</summary>
+    private static string Csv(string value)
+    {
+        if (value.IndexOfAny(new[] { ';', '"', '\r', '\n' }) < 0) return value;
+        return "\"" + value.Replace("\"", "\"\"") + "\"";
+    }
+
+    private static string JoinCsv(params string[] fields) =>
+        string.Join(';', fields.Select(Csv));
 
     /// <summary>errors.log — отчёт об ошибках обработки (FR-9.6 ТЗ).</summary>
     public static void WriteErrors(string path, IReadOnlyList<string> errors)
