@@ -61,4 +61,20 @@ public class DuplicateTests
 
         Assert.Null(second.DuplicateOf);
     }
+
+    [Fact]
+    public void Same_fields_with_different_page_counts_goes_to_review()
+    {
+        var first = Doc("D1", "123", "ООО Альфа");
+        first.Pages.Add(new PageRef { SourcePath = @"C:\in\a.pdf", Index = 1, Text = "титул" });
+
+        var second = Doc("D2", "123", "ООО Альфа");
+        second.Pages.Add(new PageRef { SourcePath = @"C:\in\b.pdf", Index = 1, Text = "титул" });
+        second.Pages.Add(new PageRef { SourcePath = @"C:\in\b.pdf", Index = 2, Text = "приложение" });
+
+        DuplicateDetector.Mark(new List<DocumentItem> { first, second });
+
+        Assert.Null(second.DuplicateOf);
+        Assert.Contains(second.Issues, issue => issue.Contains("возможный дубль"));
+    }
 }

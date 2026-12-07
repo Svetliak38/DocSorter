@@ -204,7 +204,7 @@ public static class DuplicateDetector
     public static void Mark(List<DocumentItem> documents)
     {
         var byHash = new Dictionary<string, string>();
-        var byKey = new Dictionary<string, string>();
+        var byKey = new Dictionary<string, DocumentItem>();
 
         foreach (var document in documents)
         {
@@ -232,11 +232,16 @@ public static class DuplicateDetector
             var key = string.Join("|", document.Type, inn, number, date, customer.ToLowerInvariant());
             if (byKey.TryGetValue(key, out var duplicate))
             {
-                document.DuplicateOf = duplicate;
+                // Одинаковые реквизиты при разном числе страниц — скорее разные документы
+                // с совпавшей шапкой: такой случай идёт в проверку, а не в дубль.
+                if (document.Pages.Count == duplicate.Pages.Count)
+                    document.DuplicateOf = duplicate.DocId;
+                else
+                    document.Issues.Add($"возможный дубль {duplicate.DocId}: разное число страниц");
                 continue;
             }
 
-            byKey[key] = document.DocId;
+            byKey[key] = document;
         }
     }
 
