@@ -23,6 +23,8 @@ public partial class MainWindow : Window
         _settingsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DocSorter", "settings.json");
         LoadSettings();
+        Localization.Current = (Localization.UiLanguage)LangBox.SelectedIndex;
+        Localization.Apply(this);
     }
 
     private void LoadSettings()
@@ -54,6 +56,7 @@ public partial class MainWindow : Window
                 Split = SplitBox.IsChecked == true,
                 Cou = CouBox.Text,
                 Theme = ThemeBox.SelectedIndex == 1 ? "dark" : "light",
+                Lang = Localization.LanguageCode,
             }, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception)
@@ -67,6 +70,14 @@ public partial class MainWindow : Window
         var dialog = new OpenFolderDialog { Title = "Папка со сканами" };
         if (dialog.ShowDialog() != true) return;
         InputBox.Text = dialog.FolderName;
+    }
+
+    private void Lang_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (LangBox.SelectedIndex < 0) return;
+        Localization.Current = (Localization.UiLanguage)LangBox.SelectedIndex;
+        Localization.Apply(this);
+        SaveSettings();
     }
 
     private void Theme_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -188,12 +199,12 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            StatusText.Text = "Остановлено";
+            StatusText.Text = Localization.T("Остановлено");
             Log("Остановлено пользователем");
         }
         catch (Exception exception)
         {
-            StatusText.Text = "Ошибка";
+            StatusText.Text = Localization.T("Ошибка");
             Log("Ошибка: " + exception.Message);
             MessageBox.Show(this, exception.Message, "DocSorter", MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -295,7 +306,7 @@ public partial class MainWindow : Window
     private void Stop_Click(object sender, RoutedEventArgs e)
     {
         _cancellation?.Cancel();
-        StatusText.Text = "Останавливаю…";
+        StatusText.Text = Localization.T("Останавливаю…");
     }
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
@@ -329,6 +340,7 @@ public partial class MainWindow : Window
         public bool Split { get; set; }
         public string? Cou { get; set; }
         public string? Theme { get; set; }
+        public string? Lang { get; set; }
     }
 }
 

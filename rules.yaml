@@ -87,6 +87,22 @@ types:
       - 'грузополучател\w*\s*:?\s*([А-ЯЁ][^\n]{3,80})'
     date: []
 
+  gu2b:
+    title: "ГУ-2б"
+    detect:
+      - { re: 'гу[-\s]?2[-\s]?б', w: 6 }
+      - { re: 'уведомлен\w*\s+о\s+завершении\s+грузовой', w: 6 }
+      - { re: 'готовност\w*\s+вагонов\s+к\s+уборке', w: 5 }
+      - { re: 'выставочн\w*\s+путь', w: 3 }
+      - { re: 'вагон', w: 1 }
+    min_score: 5
+    number:
+      - '(?:уведомлен\w*|гу[-\s]?2[-\s]?б)\s*(?:№|N[^\s]{0,2})?\s*([0-9ООЗ](?:[0-9ООЗ\s]{3,11}))'
+      - '(?:№|N[^\s]{0,2})\s*([0-9ООЗ](?:[0-9ООЗ\s]{4,11}))'
+    customer:
+      - '(?:грузоотправител|отправител)\w*\s*:?\s*([А-ЯЁ][^\n]{3,60})'
+    date: []
+
   konosament:
     title: "Коносамент"
     detect:
@@ -115,6 +131,7 @@ naming:
     invoice: '{customer} — Счёт-фактура {number} от {date}'
     smgs: 'СМГС {number} — {container}'
     gu27: 'ГУ-27 {number} — {wagon}'
+    gu2b: 'ГУ-2б {number} — {wagon}'
     konosament: 'Коносамент {number} — {container}'
     other: '{title} {number}'
     default: '{type} {number}'

@@ -63,6 +63,13 @@
                 <ComboBoxItem Content="Светлая" />
                 <ComboBoxItem Content="Тёмная" />
             </ComboBox>
+            <TextBlock Text="Язык:" VerticalAlignment="Center" Margin="16,0,6,0" />
+            <ComboBox x:Name="LangBox" Width="130" VerticalAlignment="Center" SelectedIndex="0"
+                      SelectionChanged="Lang_Changed">
+                <ComboBoxItem Content="Русский" />
+                <ComboBoxItem Content="English" />
+                <ComboBoxItem Content="中文" />
+            </ComboBox>
         </StackPanel>
 
         <StackPanel Grid.Row="2" Margin="0,0,0,8">

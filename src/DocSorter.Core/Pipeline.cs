@@ -228,6 +228,7 @@ public sealed class Pipeline
                     ["invoice"] = "Счета-фактуры",
                     ["smgs"] = "СМГС",
                     ["gu27"] = "ГУ-27",
+                    ["gu2b"] = "ГУ-2б",
                     ["konosament"] = "Коносаменты",
                 };
 
