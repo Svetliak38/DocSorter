@@ -19,10 +19,14 @@ public sealed class OcrService
         "вагон", "акт", "счёт-фактура", "счет-фактура", "заказчик", "покупатель", "инн",
     };
 
-    private readonly OcrEngine _engine;
+    private readonly OcrEngine? _engine;
+    private readonly InvalidOperationException? _engineError;
     private readonly List<OcrEngine> _extraEngines = new();
     private readonly int _renderWidth;
     private readonly string _cacheDir;
+
+    /// <summary>Столько символов текстового слоя достаточно, чтобы не гонять OCR.</summary>
+    private const int TextLayerMinChars = 40;
 
     public OcrService(OcrSettings settings, string cacheDir)
     {
@@ -30,10 +34,23 @@ public sealed class OcrService
         _cacheDir = cacheDir;
         Directory.CreateDirectory(_cacheDir);
 
-        var language = new Language(settings.Language);
-        _engine = OcrEngine.TryCreateFromLanguage(language)
-                  ?? throw new InvalidOperationException(
-                      $"Windows OCR для языка '{settings.Language}' недоступен. Установите языковой пакет.");
+        // OCR может отсутствовать (нет языкового пакета) — это не мешает PDF с текстовым слоем.
+        try
+        {
+            var language = new Language(settings.Language);
+            _engine = OcrEngine.TryCreateFromLanguage(language)
+                      ?? throw new InvalidOperationException(
+                          $"Windows OCR для языка '{settings.Language}' недоступен. Установите языковой пакет.");
+        }
+        catch (Exception exception)
+        {
+            _engine = null;
+            _engineError = new InvalidOperationException(
+                $"Windows OCR для языка '{settings.Language}' недоступен. Установите языковой пакет.",
+                exception);
+        }
+
+        if (_engine == null) return;
 
         foreach (var tag in new[] { "en-US", "zh-Hans" })
         {
@@ -81,6 +98,24 @@ public sealed class OcrService
             var pageNumber = index + 1;
             var pageRef = new PageRef { SourcePath = pdfPath, Index = pageNumber };
             using var pageReader = reader.GetPageReader(index);
+
+            // Текстовый слой: если он есть, OCR не нужен — текст берём как есть,
+            // без потери точности и без зависимости от языкового пакета.
+            var hasTextLayer = false;
+            try
+            {
+                var embedded = pageReader.GetText();
+                if (!string.IsNullOrWhiteSpace(embedded) && embedded.Trim().Length >= TextLayerMinChars)
+                {
+                    // Неразрывные пробелы из PDF ломают регулярки — приводим к обычным.
+                    pageRef.Text = embedded.Replace('\u00A0', ' ').Trim();
+                    hasTextLayer = true;
+                }
+            }
+            catch (Exception)
+            {
+                // текстового слоя нет — обычный путь через OCR
+            }
 
             var raw = pageReader.GetImage();
             var actualWidth = pageReader.GetPageWidth();
@@ -153,7 +188,7 @@ public sealed class OcrService
             }
 
             // страницы без кириллицы дополнительно читаем английским и китайским движками
-            if (bestImage != null && _extraEngines.Count > 0 && !HasCyrillic(pageRef.Text))
+            if (bestImage != null && _extraEngines.Count > 0 && !hasTextLayer && !HasCyrillic(pageRef.Text))
             {
                 foreach (var extraEngine in _extraEngines)
                 {
@@ -199,7 +234,10 @@ public sealed class OcrService
         return (targetWidth, (int)Math.Round(targetWidth * aspect));
     }
 
-    private string Recognize(byte[] bgra, int width, int height) => Recognize(_engine, bgra, width, height);
+    private string Recognize(byte[] bgra, int width, int height) =>
+        _engine == null
+            ? throw _engineError!
+            : Recognize(_engine, bgra, width, height);
 
     private static string Recognize(OcrEngine engine, byte[] bgra, int width, int height)
     {
