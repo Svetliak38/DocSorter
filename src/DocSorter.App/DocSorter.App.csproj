@@ -5,13 +5,14 @@
     <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\\app.ico</ApplicationIcon>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>DocSorter</AssemblyName>
     <RootNamespace>DocSorter.App</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Product>DocSorter</Product>
     <Company>DocSorter</Company>
     <Description>Сортировка PDF-документов: комплекты, имена, реестр</Description>
@@ -25,4 +26,7 @@
     <None Include="..\..\rules.yaml" Link="rules.yaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Resource Include="Assets\\app.ico" />
+  </ItemGroup>
 </Project>
