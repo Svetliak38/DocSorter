@@ -68,8 +68,8 @@
                             </ToggleButton>
                             <ContentPresenter Margin="8,3,26,3" VerticalAlignment="Center"
                                               IsHitTestVisible="False"
-                                              Content="{TemplateBinding SelectionBoxItem}"
-                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" />
+                                              Content="{Binding SelectedItem.Content, RelativeSource={RelativeSource TemplatedParent}}"
+                                              ContentTemplate="{Binding SelectedItem.ContentTemplate, RelativeSource={RelativeSource TemplatedParent}}" />
                             <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
                                   Data="M0,0 L4,4 L8,0" Stroke="{DynamicResource InputFg}" StrokeThickness="1.5"
                                   IsHitTestVisible="False" />

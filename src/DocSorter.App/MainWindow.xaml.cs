@@ -40,7 +40,8 @@ public partial class MainWindow : Window
 
             if (Environment.GetCommandLineArgs().Contains("--smoke"))
             {
-                var mode = (ModeBox.Items[0] as System.Windows.Controls.ComboBoxItem)?.Content;
+                ModeBox.SelectedIndex = 2;
+                var mode = (ModeBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content;
                 WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; clear={ClearButton.Content}; mode={mode}; status={StatusText.Text}; skin={ThemeBox.SelectedIndex}; langSel={((System.Windows.Controls.ComboBoxItem)LangBox.SelectedItem)?.Content}; langItems={string.Join(",", LangBox.Items.OfType<System.Windows.Controls.ComboBoxItem>().Select(i => i.Content))}");
             }
         };
