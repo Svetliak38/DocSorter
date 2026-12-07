@@ -298,11 +298,17 @@ public static class ManifestWriter
 
             foreach (var document in item.Docs)
             {
-                // В note идут и замечания документа, и общий комментарий строки:
-                // иначе предупреждение «пропущено пустых страниц» теряется при записи.
-                var note = string.Join("; ", document.Issues);
-                if (item.Note.Length > 0)
-                    note = note.Length > 0 ? item.Note + "; " + note : item.Note;
+                // В note идут и замечания документа, и общий комментарий строки.
+                // Одинаковые фразы не дублируем: item.Note часто уже собран из Issues.
+                var parts = new List<string>();
+                if (item.Note.Length > 0) parts.Add(item.Note);
+                foreach (var issue in document.Issues)
+                {
+                    if (parts.Any(part => part.Contains(issue, StringComparison.Ordinal))) continue;
+                    parts.Add(issue);
+                }
+
+                var note = string.Join("; ", parts);
 
                 builder.AppendLine(JoinCsv(
                     document.DocId, document.Type, item.FileName, item.Status.ToString(),

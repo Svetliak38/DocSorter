@@ -134,7 +134,7 @@ public sealed class OcrService
             var raw = pageReader.GetImage();
             var actualWidth = pageReader.GetPageWidth();
             var actualHeight = pageReader.GetPageHeight();
-            var cachePath = Path.Combine(_cacheDir, $"{fileHash}_p{pageNumber}.txt");
+            var cachePath = Path.Combine(_cacheDir, $"{fileHash}_{actualWidth}x{actualHeight}_p{pageNumber}.txt");
             var cacheHadWords = false;
 
             try

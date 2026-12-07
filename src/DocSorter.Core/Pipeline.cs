@@ -880,6 +880,15 @@ public sealed class Pipeline
 
     private static string CacheDirectory()
     {
+        // Переопределение нужно для стендов и переносимого режима: кэш не обязан
+        // лежать в профиле пользователя.
+        var custom = Environment.GetEnvironmentVariable("DOCSORTER_CACHE_DIR");
+        if (!string.IsNullOrWhiteSpace(custom))
+        {
+            Directory.CreateDirectory(custom);
+            return custom;
+        }
+
         var baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var path = Path.Combine(baseDir, "DocSorter", "ocr-cache");
         Directory.CreateDirectory(path);
