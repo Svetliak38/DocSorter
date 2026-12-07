@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         Localization.Current = (Localization.UiLanguage)LangBox.SelectedIndex;
         ApplyLocalization();
         _ready = true;
+        UpdateComboTexts();
         Loaded += (_, _) =>
         {
             ApplyLocalization();
@@ -47,9 +48,45 @@ public partial class MainWindow : Window
                 ThemeBox.SelectedIndex = 3;
                 Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
                 var mode = (ModeBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content;
-                WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; clear={ClearButton.Content}; mode={mode}; status={StatusText.Text}; skin={ThemeBox.SelectedIndex}; langSel={((System.Windows.Controls.ComboBoxItem)LangBox.SelectedItem)?.Content}; langItems={string.Join(",", LangBox.Items.OfType<System.Windows.Controls.ComboBoxItem>().Select(i => i.Content))}; themeSel={((System.Windows.Controls.ComboBoxItem)ThemeBox.SelectedItem)?.Content}; themeIdx={ThemeBox.SelectedIndex}");
+                WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; clear={ClearButton.Content}; mode={mode}; status={StatusText.Text}; skin={ThemeBox.SelectedIndex}; langSel={((System.Windows.Controls.ComboBoxItem)LangBox.SelectedItem)?.Content}; langItems={string.Join(",", LangBox.Items.OfType<System.Windows.Controls.ComboBoxItem>().Select(i => i.Content))}; themeSel={((System.Windows.Controls.ComboBoxItem)ThemeBox.SelectedItem)?.Content}; drawn={(ThemeBox.Template.FindName("SelectedText", ThemeBox) as System.Windows.Controls.TextBlock)?.Text}; themeIdx={ThemeBox.SelectedIndex}");
             }
         };
+    }
+
+    private void Mode_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (!_ready && !_applying) return;
+        UpdateComboTexts();
+    }
+
+    /// <summary>Прописывает в закрытые поля ComboBox текст выбранного пункта.</summary>
+    private void UpdateComboTexts()
+    {
+        foreach (var combo in new[] { ThemeBox, LangBox, ModeBox })
+        {
+            var text = (combo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content as string ?? "";
+            if (combo.Template.FindName("SelectedText", combo) is System.Windows.Controls.TextBlock block)
+                block.Text = text;
+        }
+    }
+
+    /// <summary>Перерисовывает закрытое поле ComboBox, не меняя выбор.</summary>
+    private void RefreshCombo(System.Windows.Controls.ComboBox combo)
+    {
+        var index = combo.SelectedIndex;
+        if (index < 0) return;
+
+        _applying = true;
+        try
+        {
+            combo.SelectedIndex = -1;
+            combo.SelectedIndex = index;
+            combo.InvalidateVisual();
+        }
+        finally
+        {
+            _applying = false;
+        }
     }
 
     /// <summary>Переводит интерфейс, не сбивая выбранные пункты списков.</summary>
@@ -70,6 +107,8 @@ public partial class MainWindow : Window
             LangBox.SelectedIndex = language;
             ModeBox.SelectedIndex = mode;
             _applying = false;
+
+            UpdateComboTexts();
         }
     }
 
@@ -161,6 +200,7 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(new Action(() =>
         {
             ApplySkin(code);
+            UpdateComboTexts();
             WriteLog($"theme applied: code={code}, index_now={ThemeBox.SelectedIndex}, item_now={(ThemeBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content}");
             SaveSettings();
         }), System.Windows.Threading.DispatcherPriority.Background);
