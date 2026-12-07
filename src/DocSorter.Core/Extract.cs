@@ -261,6 +261,19 @@ public static class FieldExtractor
         MaxNumberLength.TryGetValue(docType, out var limit) && digits.Length > limit
             ? digits[..limit] : digits;
 
+    /// <summary>Все ссылки «к акту № ...» в тексте: номера без ведущих нулей.</summary>
+    public static List<string> FindReferences(string text)
+    {
+        var result = new List<string>();
+        foreach (Match match in Regex.Matches(text,
+                     @"(?<![а-яё])акт[^\n]{0,40}?№\s*([0-9]{3,10})", RegexOptions.IgnoreCase))
+        {
+            result.Add(match.Groups[1].Value.TrimStart('0'));
+        }
+
+        return result.Distinct().ToList();
+    }
+
     /// <summary>Номер реализации — общий номер сделки на акте и счёте-фактуре.</summary>
     public static string FindRealization(string text)
     {

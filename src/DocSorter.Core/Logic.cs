@@ -150,72 +150,95 @@ public static class GroupBuilder
                      .GroupBy(d => d.Field("inn")))
         {
             var docs = innGroup.ToList();
-            var remaining = new List<DocumentItem>(docs);
+            var acts = docs.Where(d => d.Type == "act").ToList();
+            var invoices = docs.Where(d => d.Type == "invoice").ToList();
 
-            // 1) Номер реализации — подтверждение связи акта и счёта-фактуры.
-            foreach (var bucket in docs
-                         .Where(d => d.Field("realization").Length > 0)
-                         .GroupBy(d => d.Field("realization")))
+            // Сначала кандидаты по всем признакам, потом противоречия и однозначность:
+            // результат не должен зависеть от порядка проверок и порядка файлов.
+            var links = new Dictionary<DocumentItem, DocumentItem>();
+            var reasons = new Dictionary<DocumentItem, string>();
+
+            foreach (var invoice in invoices)
             {
-                var items = bucket.ToList();
-                if (items.Count(d => d.Type == "act") != 1) continue;
-                if (items.Count(d => d.Type == "invoice") != 1) continue;
-                if (HasContractConflict(items)) continue;
+                var byRealization = acts.Where(a => SameRealization(a, invoice)).ToList();
+                var references = FieldExtractor.FindReferences(invoice.Text);
+                var byReference = acts
+                    .Where(a => a.Field("number").Length > 0 &&
+                                references.Contains(a.Field("number").TrimStart('0')))
+                    .ToList();
+                var union = byRealization.Concat(byReference).Distinct().ToList();
 
-                var deal = new DocumentGroup { Key = $"inn:{innGroup.Key}:real:{bucket.Key}" };
-                deal.Docs.AddRange(items);
-                groups.Add(deal);
-                foreach (var document in items) remaining.Remove(document);
+                if (byRealization.Count > 0 && byReference.Count > 0 && union.Count > 1)
+                {
+                    reasons[invoice] = "номер реализации и ссылка указывают на разные акты";
+                }
+                else if (union.Count > 1)
+                {
+                    reasons[invoice] = "счёт соответствует нескольким актам — связь не подтверждена";
+                }
+                else if (union.Count == 1)
+                {
+                    links[invoice] = union[0];
+                }
+                else
+                {
+                    reasons[invoice] = invoice.Field("realization").Length == 0
+                        ? "номер реализации не найден — связь не подтверждена"
+                        : "связь не подтверждена";
+                }
             }
 
-            // 2) Прямая ссылка счёта на номер акта: «к акту № ...».
-            // Уникальность проверяем с обеих сторон: один счёт — один акт, и на акт
-            // не должно ссылаться несколько счетов. Конфликт номеров реализации
-            // ссылку не отменяет: это не подтверждение связи, а повод для проверки.
-            var candidates = new List<(DocumentItem Act, DocumentItem Invoice)>();
-            foreach (var invoice in remaining.Where(d => d.Type == "invoice"))
-            {
-                var act = FindReferencedAct(invoice, remaining);
-                if (act != null) candidates.Add((act, invoice));
-            }
-
-            var sharedActs = candidates
-                .GroupBy(c => c.Act.DocId)
-                .Where(g => g.Count() > 1)
-                .Select(g => g.Key)
+            // На один акт не может претендовать больше одного счёта.
+            var claimed = links.GroupBy(pair => pair.Value)
+                .Where(group => group.Count() > 1)
+                .Select(group => group.Key)
                 .ToHashSet();
-            var sharedInvoices = candidates
-                .Where(c => sharedActs.Contains(c.Act.DocId))
-                .Select(c => c.Invoice)
-                .ToHashSet();
 
-            foreach (var candidate in candidates)
+            var pairedDocs = new HashSet<DocumentItem>();
+            foreach (var pair in links)
             {
-                if (sharedActs.Contains(candidate.Act.DocId)) continue;
-                if (HasContractConflict(new[] { candidate.Act, candidate.Invoice })) continue;
-                if (HasRealizationConflict(candidate.Act, candidate.Invoice)) continue;
+                var act = pair.Value;
+                var invoice = pair.Key;
+                if (claimed.Contains(act))
+                {
+                    reasons[invoice] = "на акт претендуют несколько счетов — связь не подтверждена";
+                    continue;
+                }
 
-                var deal = new DocumentGroup { Key = $"inn:{innGroup.Key}:ref:{candidate.Act.DocId}" };
-                deal.Docs.Add(candidate.Act);
-                deal.Docs.Add(candidate.Invoice);
+                if (HasContractConflict(new[] { act, invoice }))
+                {
+                    reasons[invoice] = "разные договоры — связь не подтверждена";
+                    continue;
+                }
+
+                if (HasRealizationConflict(act, invoice))
+                {
+                    reasons[invoice] = "разные номера реализации — связь не подтверждена";
+                    continue;
+                }
+
+                var deal = new DocumentGroup { Key = $"inn:{innGroup.Key}:deal:{act.DocId}" };
+                deal.Docs.Add(act);
+                deal.Docs.Add(invoice);
                 groups.Add(deal);
-                remaining.Remove(candidate.Act);
-                remaining.Remove(candidate.Invoice);
+                pairedDocs.Add(act);
+                pairedDocs.Add(invoice);
             }
 
-            // 3) Связь не подтверждена — не склеиваем и объясняем причину.
             var realizations = docs.Select(d => d.Field("realization"))
                 .Where(value => value.Length > 0)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            foreach (var document in remaining)
+            foreach (var document in docs.Where(d => !pairedDocs.Contains(d)))
             {
                 var single = new DocumentGroup { Key = $"{document.Type}:{document.DocId}" };
                 single.Docs.Add(document);
-                single.Ambiguous = sharedActs.Contains(document.DocId) || sharedInvoices.Contains(document)
-                    ? "на акт ссылаются несколько счетов — связь не подтверждена"
-                    : ConflictReason(document, realizations, docs.Count);
+                single.Ambiguous = reasons.TryGetValue(document, out var reason)
+                    ? reason
+                    : claimed.Contains(document)
+                        ? "на акт претендуют несколько счетов — связь не подтверждена"
+                        : ConflictReason(document, realizations, docs.Count);
                 groups.Add(single);
             }
         }
@@ -243,6 +266,12 @@ public static class GroupBuilder
         return groups;
 
         int Order(DocumentItem d) => order.TryGetValue(d.Type, out var value) ? value : 9;
+    }
+
+    private static bool SameRealization(DocumentItem first, DocumentItem second)
+    {
+        var left = first.Field("realization");
+        return left.Length > 0 && string.Equals(left, second.Field("realization"), StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool HasRealizationConflict(DocumentItem first, DocumentItem second)
