@@ -348,6 +348,7 @@ public static class DuplicateDetector
             if (hash != null && byHash.TryGetValue(hash, out var firstByHash))
             {
                 document.DuplicateOf = firstByHash;
+                document.Fields["duplicate_reason"] = "по хэшу изображения";
                 continue;
             }
 
@@ -370,7 +371,10 @@ public static class DuplicateDetector
                 // Одинаковые реквизиты при разном числе страниц — скорее разные документы
                 // с совпавшей шапкой: такой случай идёт в проверку, а не в дубль.
                 if (document.Pages.Count == duplicate.Pages.Count)
+                {
                     document.DuplicateOf = duplicate.DocId;
+                    document.Fields["duplicate_reason"] = "по реквизитам";
+                }
                 else
                     document.Issues.Add($"возможный дубль {duplicate.DocId}: разное число страниц");
                 continue;

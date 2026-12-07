@@ -222,7 +222,7 @@ public sealed class Pipeline
                             Group = duplicateGroup,
                             FileName = NameBuilder.Build(duplicateGroup, rules),
                             Status = ItemStatus.Duplicate,
-                            Note = $"дубль {document.DuplicateOf}",
+                            Note = $"дубль {document.DuplicateOf} ({document.Fields.GetValueOrDefault("duplicate_reason", "?")})",
                         });
                         continue;
                     }
