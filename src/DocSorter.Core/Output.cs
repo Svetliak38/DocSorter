@@ -45,12 +45,60 @@ public static class PdfMerger
 
                 using var gfx = XGraphics.FromPdfPage(pdfPage);
                 gfx.DrawImage(image, offsetX, offsetY, drawWidth, drawHeight);
+
+                // Невидимый слой для поиска: слова OCR поверх того же изображения,
+                // координаты пересчитаны в точки страницы тем же масштабом.
+                if (page.Words.Count > 0 && !TryDrawInvisibleWords(gfx, page, offsetX, offsetY,
+                        drawWidth / Math.Max(1, page.ImageWidth),
+                        drawHeight / Math.Max(1, page.ImageHeight)))
+                {
+                    lostText.Add(page);
+                }
             }
         }
 
         pdf.Save(targetPath);
         return lostText;
     }
+
+    /// <summary>
+    /// Невидимые слова поверх изображения: текст прозрачный, но остаётся в файле,
+    /// поэтому поиск и выделение работают.
+    /// </summary>
+    private static bool TryDrawInvisibleWords(
+        XGraphics gfx, PageRef page, double offsetX, double offsetY, double scaleX, double scaleY)
+    {
+        try
+        {
+            var brush = new XSolidBrush(XColor.FromArgb(0, 0, 0, 0));
+            foreach (var word in page.Words)
+            {
+                if (string.IsNullOrWhiteSpace(word.Text)) continue;
+
+                var height = Math.Max(4.0, word.Height * scaleY);
+                var size = Math.Round(height * 0.85, 1);
+                if (!WordFonts.TryGetValue(size, out var font))
+                {
+                    font = new XFont("Arial", size, XFontStyleEx.Regular);
+                    WordFonts[size] = font;
+                }
+
+                var x = offsetX + word.X * scaleX;
+                var y = offsetY + word.Y * scaleY;
+                gfx.DrawString(word.Text, font, brush,
+                    new XRect(x, y, Math.Max(1, word.Width * scaleX), height),
+                    XStringFormats.TopLeft);
+            }
+
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static readonly Dictionary<double, XFont> WordFonts = new();
 
     /// <summary>
     /// Импорт исходной страницы: текст сохраняется, а не превращается в картинку.

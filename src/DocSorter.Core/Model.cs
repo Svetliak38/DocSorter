@@ -1,16 +1,31 @@
 namespace DocSorter.Core;
 
+/// <summary>Распознанное слово с координатами в пикселях сохранённого изображения.</summary>
+public sealed class OcrWord
+{
+    public required string Text { get; init; }
+    public double X { get; init; }
+    public double Y { get; init; }
+    public double Width { get; init; }
+    public double Height { get; init; }
+}
+
 /// <summary>Страница исходного PDF.</summary>
 public sealed class PageRef
 {
     public required string SourcePath { get; init; }
     public int Index { get; init; }              // с 1
     public string ImagePath { get; set; } = "";  // отрендеренный JPEG для выходного PDF
+    public int ImageWidth { get; set; }
+    public int ImageHeight { get; set; }
     public string Text { get; set; } = "";
     public int Angle { get; set; }
     public string Type { get; set; } = "unknown";
     public double Confidence { get; set; }
     public bool HasStamp { get; set; }
+
+    /// <summary>Слова OCR с координатами — из них строится невидимый текстовый слой.</summary>
+    public List<OcrWord> Words { get; } = new();
 
     /// <summary>Текст взят из слоя PDF, а не распознан: такую страницу можно копировать, а не рендерить.</summary>
     public bool HasTextLayer { get; set; }

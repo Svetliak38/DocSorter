@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Docnet.Core;
 using Docnet.Core.Models;
@@ -134,6 +135,7 @@ public sealed class OcrService
             var actualWidth = pageReader.GetPageWidth();
             var actualHeight = pageReader.GetPageHeight();
             var cachePath = Path.Combine(_cacheDir, $"{fileHash}_p{pageNumber}.txt");
+            var cacheHadWords = false;
 
             try
             {
@@ -144,7 +146,29 @@ public sealed class OcrService
                     if (split > 0 && int.TryParse(cached[..split].Replace("ANGLE=", ""), out var angle))
                     {
                         pageRef.Angle = angle;
-                        pageRef.Text = cached[(split + 1)..];
+                        var body = cached[(split + 1)..];
+                        var marker = body.IndexOf("\n---\n", StringComparison.Ordinal);
+                        cacheHadWords = marker >= 0;
+                        if (marker < 0)
+                        {
+                            // старый кэш без слов — текст есть, слов нет: досчитаем OCR
+                            pageRef.Text = body;
+                        }
+                        else
+                        {
+                            foreach (var line in body[..marker].Split('\n'))
+                            {
+                                var parts = line.Split('\t');
+                                if (parts.Length != 6 || parts[0] != "W") continue;
+                                if (!double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var x)) continue;
+                                if (!double.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var y)) continue;
+                                if (!double.TryParse(parts[4], NumberStyles.Float, CultureInfo.InvariantCulture, out var w)) continue;
+                                if (!double.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out var h)) continue;
+                                pageRef.Words.Add(new OcrWord { Text = parts[1], X = x, Y = y, Width = w, Height = h });
+                            }
+
+                            pageRef.Text = body[(marker + 5)..];
+                        }
                     }
                 }
             }
@@ -153,11 +177,13 @@ public sealed class OcrService
                 // кэш недоступен — просто распознаем заново
             }
 
-            var needsOcr = string.IsNullOrEmpty(pageRef.Text);
+            // Старый кэш без слов: текст есть, но невидимый слой не построить — читаем заново.
+            var needsOcr = string.IsNullOrEmpty(pageRef.Text) || (!cacheHadWords && !pageRef.HasTextLayer);
             var bestScore = -1;
             byte[]? bestImage = null;
             var bestWidth = actualWidth;
             var bestHeight = actualHeight;
+            var bestWords = new List<OcrWord>();
 
             foreach (var angle in Angles)
             {
@@ -167,7 +193,7 @@ public sealed class OcrService
                 if (!needsOcr)
                     continue;
 
-                var text = Recognize(rotated, rotatedWidth, rotatedHeight);
+                var (text, words) = RecognizeWithWords(rotated, rotatedWidth, rotatedHeight);
                 var score = Score(text);
                 if (score > bestScore || (score == bestScore && text.Length > pageRef.Text.Length))
                 {
@@ -177,6 +203,7 @@ public sealed class OcrService
                     bestImage = rotated;
                     bestWidth = rotatedWidth;
                     bestHeight = rotatedHeight;
+                    bestWords = words;
                 }
             }
 
@@ -190,9 +217,29 @@ public sealed class OcrService
 
             if (needsOcr)
             {
+                pageRef.Words.AddRange(bestWords);
+            }
+
+            pageRef.ImageWidth = bestWidth;
+            pageRef.ImageHeight = bestHeight;
+
+            if (needsOcr)
+            {
                 try
                 {
-                    File.WriteAllText(cachePath, $"ANGLE={pageRef.Angle}\n{pageRef.Text}", Encoding.UTF8);
+                    var cache = new StringBuilder();
+                    cache.Append("ANGLE=").Append(pageRef.Angle).Append('\n');
+                    foreach (var word in pageRef.Words)
+                    {
+                        cache.Append("W\t").Append(word.Text.Replace('\t', ' ')).Append('\t')
+                            .Append(word.X.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                            .Append(word.Y.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                            .Append(word.Width.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                            .Append(word.Height.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    }
+
+                    cache.Append("---\n").Append(pageRef.Text);
+                    File.WriteAllText(cachePath, cache.ToString(), Encoding.UTF8);
                 }
                 catch (Exception)
                 {
@@ -252,6 +299,36 @@ public sealed class OcrService
             ? throw _engineError!
             : Recognize(_engine, bgra, width, height);
 
+    /// <summary>Распознавание с координатами слов: из них строится невидимый слой для поиска.</summary>
+    private (string Text, List<OcrWord> Words) RecognizeWithWords(byte[] bgra, int width, int height)
+    {
+        if (_engine == null) throw _engineError!;
+        try
+        {
+            using var software = ToSoftwareBitmap(bgra, width, height);
+            var result = _engine.RecognizeAsync(software).AsTask().GetAwaiter().GetResult();
+            var words = new List<OcrWord>();
+            foreach (var line in result.Lines)
+                foreach (var word in line.Words)
+                {
+                    var rect = word.BoundingRect;
+                    words.Add(new OcrWord
+                    {
+                        Text = word.Text,
+                        X = rect.X,
+                        Y = rect.Y,
+                        Width = rect.Width,
+                        Height = rect.Height,
+                    });
+                }
+
+            return (result.Text ?? "", words);
+        }
+        catch (Exception)
+        {
+            return ("", new List<OcrWord>());
+        }
+    }
     private static string Recognize(OcrEngine engine, byte[] bgra, int width, int height)
     {
         try
