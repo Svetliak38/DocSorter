@@ -411,16 +411,15 @@ public sealed class Pipeline
                     return result;
                 }
 
-                var pairTimes = allPages
-                    .Select(p => p.SourcePath)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(path => path,
-                        path => File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue,
-                        StringComparer.OrdinalIgnoreCase);
+                // «Пары»: все страницы, включая короткий оборот и лист со штампом.
+                // Порядок — файл за файлом, внутри файла по номеру; внутри файла
+                // пары собирает SplitIntoPairs, общий порядок ему уже не важен.
+                var pairOrder = pdfs
+                    .Select((path, order) => (path, order))
+                    .ToDictionary(item => item.path, item => item.order, StringComparer.OrdinalIgnoreCase);
 
                 var pairPages = allPages
-                    .Where(p => p.Type != "blank")
-                    .OrderBy(p => pairTimes.GetValueOrDefault(p.SourcePath, DateTime.MinValue))
+                    .OrderBy(p => pairOrder.TryGetValue(p.SourcePath, out var order) ? order : int.MaxValue)
                     .ThenBy(p => p.Index)
                     .ToList();
 

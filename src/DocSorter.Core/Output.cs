@@ -299,14 +299,21 @@ public static class ManifestWriter
             foreach (var document in item.Docs)
             {
                 // В note идут и замечания документа, и общий комментарий строки.
-                // Одинаковые фразы не дублируем: item.Note часто уже собран из Issues.
+                // Сравниваем целые причины, а не подстроки: короткая причина
+                // не должна исчезнуть внутри длинной.
                 var parts = new List<string>();
-                if (item.Note.Length > 0) parts.Add(item.Note);
-                foreach (var issue in document.Issues)
+                void AddPart(string value)
                 {
-                    if (parts.Any(part => part.Contains(issue, StringComparison.Ordinal))) continue;
-                    parts.Add(issue);
+                    foreach (var piece in value.Split("; ", StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var trimmed = piece.Trim();
+                        if (trimmed.Length > 0 && !parts.Contains(trimmed, StringComparer.Ordinal))
+                            parts.Add(trimmed);
+                    }
                 }
+
+                if (item.Note.Length > 0) AddPart(item.Note);
+                foreach (var issue in document.Issues) AddPart(issue);
 
                 var note = string.Join("; ", parts);
 

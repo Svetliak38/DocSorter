@@ -121,7 +121,7 @@ public sealed class OcrService
                 if (!string.IsNullOrWhiteSpace(embedded) && embedded.Trim().Length >= TextLayerMinChars)
                 {
                     // Неразрывные пробелы из PDF ломают регулярки — приводим к обычным.
-                    pageRef.Text = embedded.Replace('\u00A0', ' ').Trim();
+                    pageRef.Text = embedded.Replace('\u00A0', ' ').Replace('\u00AD', '-').Trim();
                     pageRef.HasTextLayer = true;
                     hasTextLayer = true;
                 }

@@ -147,7 +147,14 @@ public static class GroupBuilder
 
         foreach (var document in paired.Where(d => d.Field("inn").Length > 0))
         {
-            var key = "inn:" + document.Field("inn");
+            // ИНН сам по себе — не сделка: у одного контрагента за период бывает
+            // несколько комплектов. Различаем датой, при её отсутствии — номером.
+            var inn = document.Field("inn");
+            var date = document.Field("date");
+            var number = document.Field("number");
+            // Дата различает сделки; без даты остаётся прежний ключ по ИНН,
+            // иначе акт и счёт-фактура одной сделки с разными номерами не сойдутся.
+            var key = date.Length > 0 ? "inn:" + inn + ":" + date : "inn:" + inn;
             var group = groups.FirstOrDefault(g => g.Key == key);
             if (group == null)
             {
@@ -249,6 +256,9 @@ public static class DuplicateDetector
     private static string? HashDocument(DocumentItem document)
     {
         if (document.Pages.Count == 0) return null;
+        // У страниц с текстовым слоем картинка не доказательство: она может быть
+        // пустой при рендере, и тогда разные документы получили бы один хэш.
+        if (document.Pages.Any(page => page.HasTextLayer)) return null;
         try
         {
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
