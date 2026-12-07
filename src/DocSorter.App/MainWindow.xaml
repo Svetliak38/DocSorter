@@ -70,8 +70,8 @@
             <ComboBox x:Name="LangBox" Width="130" VerticalAlignment="Center" SelectedIndex="0"
                       SelectionChanged="Lang_Changed">
                 <ComboBoxItem Content="Русский" />
-                <ComboBoxItem Content="English" />
-                <ComboBoxItem Content="中文" />
+                <ComboBoxItem Content="Английский" />
+                <ComboBoxItem Content="Китайский" />
             </ComboBox>
         </StackPanel>
 
