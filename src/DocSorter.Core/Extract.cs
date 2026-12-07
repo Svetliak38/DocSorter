@@ -135,15 +135,30 @@ public static class FieldExtractor
         document.Fields["date"] = date;
         document.Fields["amount"] = FindAmount(text);
         document.Fields["wagon"] = FindWagon(text);
-        var container = document.Pages.Count > 0 ? document.Pages[0].ContainerOverride : "";
-        if (container.Length == 0)
-            container = ContainerValidator.Find(text, document.Pages.Count > 0 ? document.Pages[0].SourcePath : "");
+        var sourcePath = document.Pages.Count > 0 ? document.Pages[0].SourcePath : "";
+        var overrideCode = document.Pages.Count > 0 ? document.Pages[0].ContainerOverride : "";
+        var nameCode = ContainerValidator.FindInName(sourcePath);
+        var container = ContainerValidator.FindInText(text);
+        if (container.Length == 0 && overrideCode.Length > 0) container = overrideCode;
+        if (container.Length == 0) container = nameCode;
+
+        // Имя и OCR дают разные валидные коды: верим имени (оно обычно сделано
+        // по скану), но документ остаётся на проверку — чужому не уйдёт.
+        string? containerConflict = null;
+        if (overrideCode.Length > 0 && nameCode.Length > 0 &&
+            !string.Equals(overrideCode, nameCode, StringComparison.OrdinalIgnoreCase))
+        {
+            container = nameCode;
+            containerConflict = $"КТК по OCR {overrideCode} не совпал с именем {nameCode} — принято имя";
+        }
+
         document.Fields["container"] = container;
         document.Fields["title"] = typeRule?.Title ?? document.Type;
         document.Fields["contract"] = FindContract(text);
         document.Fields["realization"] = FindRealization(text);
 
         document.Issues.Clear();
+        if (containerConflict != null) document.Issues.Add(containerConflict);
         if (document.Type == "unknown") document.Issues.Add("тип документа не определён");
         if (number.Length == 0) document.Issues.Add("номер не найден");
         if (document.Type is "smgs" or "konosament" && document.Fields["container"].Length == 0)

@@ -66,6 +66,18 @@ public static class ContainerValidator
     /// В тексте допускаются пробелы, кириллические похожие буквы и OCR-ошибки:
     /// «ClCU1700643», «СIСИ1700670Р», «CICU 1700643».
     /// </summary>
+    /// <summary>Контейнер из имени файла: код может стоять внутри названия.</summary>
+    public static string FindInName(string sourcePath)
+    {
+        var stem = Path.GetFileNameWithoutExtension(sourcePath).ToUpperInvariant();
+        foreach (Match match in Regex.Matches(stem, "[A-Z]{4}[0-9]{7}"))
+        {
+            if (IsValid(match.Value)) return match.Value;
+        }
+
+        return "";
+    }
+
     /// <summary>Контейнер только из текста (без имени файла).</summary>
     public static string FindInText(string text)
     {
