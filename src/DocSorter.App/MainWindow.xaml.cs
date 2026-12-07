@@ -15,16 +15,19 @@ public partial class MainWindow : Window
     private PipelineResult? _result;
     private readonly string _settingsPath;
     private bool _ready;
+    private readonly string _fallbackSettingsPath = "";
 
     public MainWindow()
     {
         InitializeComponent();
         ResultsGrid.ItemsSource = _rows;
 
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        _settingsPath = string.IsNullOrWhiteSpace(appData)
-            ? Path.Combine(AppContext.BaseDirectory, "settings.json")
-            : Path.Combine(appData, "DocSorter", "settings.json");
+        _settingsPath = Path.Combine(AppContext.BaseDirectory, "settings.json");
+        _fallbackSettingsPath = string.IsNullOrWhiteSpace(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData))
+            ? _settingsPath
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "DocSorter", "settings.json");
         LoadSettings();
         ApplySkin(SkinCodes[Math.Clamp(ThemeBox.SelectedIndex, 0, SkinCodes.Length - 1)]);
         Localization.Current = (Localization.UiLanguage)LangBox.SelectedIndex;
@@ -33,11 +36,12 @@ public partial class MainWindow : Window
         Loaded += (_, _) =>
         {
             Localization.Apply(this);
+            ApplySkin(SkinCodes[Math.Clamp(ThemeBox.SelectedIndex, 0, SkinCodes.Length - 1)]);
 
             if (Environment.GetCommandLineArgs().Contains("--smoke"))
             {
                 var mode = (ModeBox.Items[0] as System.Windows.Controls.ComboBoxItem)?.Content;
-                WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; clear={ClearButton.Content}; mode={mode}; status={StatusText.Text}");
+                WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; clear={ClearButton.Content}; mode={mode}; status={StatusText.Text}; skin={ThemeBox.SelectedIndex}");
             }
         };
     }
@@ -46,8 +50,12 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (!File.Exists(_settingsPath)) return;
-            var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(_settingsPath));
+            var path = File.Exists(_settingsPath) ? _settingsPath
+                : File.Exists(_fallbackSettingsPath) ? _fallbackSettingsPath
+                : null;
+            if (path == null) return;
+
+            var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path));
             if (settings == null) return;
 
             InputBox.Text = settings.Input ?? "";
@@ -79,14 +87,14 @@ public partial class MainWindow : Window
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
             File.WriteAllText(_settingsPath, json);
         }
         catch (Exception)
         {
             try
             {
-                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "settings.json"), json);
+                Directory.CreateDirectory(Path.GetDirectoryName(_fallbackSettingsPath)!);
+                File.WriteAllText(_fallbackSettingsPath, json);
             }
             catch
             {
@@ -163,15 +171,51 @@ public partial class MainWindow : Window
         ApplySkin(dark ? "graphite" : "classic");
     }
 
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
     private void ApplySkin(string code)
     {
         if (!Skins.TryGetValue(code, out var palette)) palette = Skins["graphite"];
+
+        // закрываем открытые выпадающие списки, иначе они «залипают» при смене скина
+        foreach (var combo in FindAll<System.Windows.Controls.ComboBox>(this))
+            combo.IsDropDownOpen = false;
 
         var converter = new System.Windows.Media.BrushConverter();
         foreach (var (key, color) in palette)
         {
             Application.Current.Resources[key] =
                 converter.ConvertFromString(color) as System.Windows.Media.Brush;
+        }
+
+        ApplyTitleBar(code is "graphite" or "minimal");
+    }
+
+    private void ApplyTitleBar(bool dark)
+    {
+        try
+        {
+            var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (handle == IntPtr.Zero) return;
+
+            var value = dark ? 1 : 0;
+            DwmSetWindowAttribute(handle, 20, ref value, sizeof(int)); // тёмный заголовок
+        }
+        catch (Exception)
+        {
+            // на старых сборках Windows атрибута нет — не критично
+        }
+    }
+
+    private static IEnumerable<T> FindAll<T>(DependencyObject root) where T : DependencyObject
+    {
+        var count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (var index = 0; index < count; index++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, index);
+            if (child is T match) yield return match;
+            foreach (var nested in FindAll<T>(child)) yield return nested;
         }
     }
 
