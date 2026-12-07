@@ -638,9 +638,16 @@ public sealed class Pipeline
     private static List<string> EnumeratePdfs(DirectoryInfo sourceDir, string outputDir)
     {
         var result = new List<string>();
+
+        // пропускаем результаты, только если папка результата лежит ВНУТРИ исходной;
+        // если она родитель (или совпадает), иначе отбросили бы все файлы
+        var outputNested = outputDir.Length > sourceDir.FullName.Length &&
+                           outputDir.StartsWith(sourceDir.FullName + Path.DirectorySeparatorChar,
+                               StringComparison.OrdinalIgnoreCase);
+
         foreach (var file in sourceDir.EnumerateFiles("*.pdf", SearchOption.AllDirectories))
         {
-            if (file.FullName.StartsWith(outputDir, StringComparison.OrdinalIgnoreCase)) continue;
+            if (outputNested && file.FullName.StartsWith(outputDir, StringComparison.OrdinalIgnoreCase)) continue;
 
             var relative = Path.GetRelativePath(sourceDir.FullName, file.FullName);
             var parts = relative.Split(Path.DirectorySeparatorChar);
