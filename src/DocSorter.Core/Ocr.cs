@@ -223,6 +223,19 @@ public sealed class OcrService
             pageRef.ImageWidth = bestWidth;
             pageRef.ImageHeight = bestHeight;
 
+            // Контейнер на СМГС часто мелкий: если строка контейнера в тексте есть,
+            // а номер не сложился — пробуем распознать страницу крупнее.
+            if (pageRef.Text.Length > 80 &&
+                (pageRef.Text.Contains("45G", StringComparison.OrdinalIgnoreCase) ||
+                 pageRef.Text.Contains("накладн", StringComparison.OrdinalIgnoreCase) ||
+                 pageRef.Text.Contains("онтейнер", StringComparison.OrdinalIgnoreCase)) &&
+                ContainerValidator.Find(pageRef.Text, pdfPath).Length == 0)
+            {
+                var larger = RecognizeLarger(pdfPath, index, pageRef.Angle, actualWidth, actualHeight);
+                if (larger != null && ContainerValidator.Find(larger, pdfPath).Length > 0)
+                    pageRef.Text = larger;
+            }
+
             if (needsOcr)
             {
                 try
@@ -340,6 +353,29 @@ public sealed class OcrService
         catch (Exception)
         {
             return "";
+        }
+    }
+
+    /// <summary>Повторное распознавание страницы крупнее: мелкий номер контейнера.</summary>
+    private string? RecognizeLarger(string pdfPath, int index, int angle, int width, int height)
+    {
+        try
+        {
+            const double scale = 1.7;
+            var w = (int)Math.Round(width * scale);
+            var h = (int)Math.Round(height * scale);
+            var dimensions = w <= h ? new PageDimensions(w, h) : new PageDimensions(h, w);
+
+            using var reader = DocLib.Instance.GetDocReader(pdfPath, dimensions);
+            using var pageReader = reader.GetPageReader(index);
+            var raw = pageReader.GetImage();
+            var (rotated, rw, rh) = Rotate(raw, pageReader.GetPageWidth(), pageReader.GetPageHeight(), angle);
+            var (text, _) = RecognizeWithWords(rotated, rw, rh);
+            return text;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

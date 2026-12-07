@@ -89,7 +89,12 @@ public static class ContainerValidator
         // Имя файла — только если в тексте контейнера нет: иначе имя подменяло бы
         // настоящий контейнер документа и уводило файл чужому собственнику.
         var stem = Path.GetFileNameWithoutExtension(sourcePath).ToUpperInvariant();
-        if (Regex.IsMatch(stem, "^[A-Z]{4}[0-9]{7}$") && IsValid(stem)) return stem;
+        // Код может стоять внутри названия («042 СМГС 37929809 — CICU1753915»),
+        // а не быть всем именем целиком.
+        foreach (Match match in Regex.Matches(stem, "[A-Z]{4}[0-9]{7}"))
+        {
+            if (IsValid(match.Value)) return match.Value;
+        }
 
         return "";
     }
