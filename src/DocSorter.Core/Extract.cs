@@ -138,21 +138,37 @@ public static class FieldExtractor
         var sourcePath = document.Pages.Count > 0 ? document.Pages[0].SourcePath : "";
         var overrideCode = document.Pages.Count > 0 ? document.Pages[0].ContainerOverride : "";
         var nameCode = ContainerValidator.FindInName(sourcePath);
-        var container = ContainerValidator.FindInText(text);
-        if (container.Length == 0 && overrideCode.Length > 0) container = overrideCode;
-        if (container.Length == 0) container = nameCode;
+        var textCode = ContainerValidator.FindInText(text);
 
-        // Имя и OCR дают разные валидные коды: верим имени (оно обычно сделано
-        // по скану), но документ остаётся на проверку — чужому не уйдёт.
+        // Подтверждение принадлежности: текст документа, затем повторный OCR.
+        var confirmedCode = textCode.Length > 0 ? textCode : overrideCode;
+        var containerSource = textCode.Length > 0 ? "текст" : overrideCode.Length > 0 ? "повторный OCR" : "";
+
         string? containerConflict = null;
-        if (overrideCode.Length > 0 && nameCode.Length > 0 &&
-            !string.Equals(overrideCode, nameCode, StringComparison.OrdinalIgnoreCase))
+        string container;
+
+        if (confirmedCode.Length > 0 && nameCode.Length > 0 &&
+            !string.Equals(confirmedCode, nameCode, StringComparison.OrdinalIgnoreCase))
         {
+            // Коды расходятся: КТК не подтверждён. Оба значения — в причину,
+            // собственник не назначается, PDF идёт в папку проверки.
+            container = "";
+            containerSource = "";
+            containerConflict = $"КТК не подтверждён: по документу {confirmedCode}, в имени {nameCode}";
+        }
+        else if (confirmedCode.Length > 0)
+        {
+            container = confirmedCode;
+        }
+        else
+        {
+            // В тексте номера нет — берём единственный валидный из имени как запасной.
             container = nameCode;
-            containerConflict = $"КТК по OCR {overrideCode} не совпал с именем {nameCode} — принято имя";
+            containerSource = nameCode.Length > 0 ? "имя файла" : "";
         }
 
         document.Fields["container"] = container;
+        document.Fields["container_source"] = containerSource;
         document.Fields["title"] = typeRule?.Title ?? document.Type;
         document.Fields["contract"] = FindContract(text);
         document.Fields["realization"] = FindRealization(text);
@@ -161,7 +177,8 @@ public static class FieldExtractor
         if (containerConflict != null) document.Issues.Add(containerConflict);
         if (document.Type == "unknown") document.Issues.Add("тип документа не определён");
         if (number.Length == 0) document.Issues.Add("номер не найден");
-        if (document.Type is "smgs" or "konosament" && document.Fields["container"].Length == 0)
+        if (document.Type is "smgs" or "konosament" && document.Fields["container"].Length == 0 &&
+            containerConflict == null)
             document.Issues.Add("контейнер не найден");
         if (rules.Grouping.Pairs.Contains(document.Type) && customer.Length == 0)
             document.Issues.Add("заказчик не найден");

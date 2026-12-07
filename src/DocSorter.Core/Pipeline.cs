@@ -282,6 +282,10 @@ public sealed class Pipeline
                         notes.Add($"в имени файла {string.Join(", ", foreignContainers)}, в документе {container}");
                     }
 
+                    var containerSource = document.Field("container_source");
+                    if (containerSource.Length > 0 && containerSource != "текст")
+                        notes.Add($"КТК из: {containerSource}");
+
                     document.Fields["owner"] = owner;
 
                     var group = new DocumentGroup { Key = document.DocId };
