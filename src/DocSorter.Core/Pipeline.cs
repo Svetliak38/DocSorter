@@ -232,6 +232,13 @@ public sealed class Pipeline
                     var status = ItemStatus.Ok;
                     var owner = "Не найдено в реестре";
 
+                    // Замечания документа не теряются из-за того, что собственник найден.
+                    if (document.Issues.Count > 0)
+                    {
+                        status = ItemStatus.Review;
+                        notes.AddRange(document.Issues);
+                    }
+
                     if (container.Length == 0)
                     {
                         status = ItemStatus.Review;
