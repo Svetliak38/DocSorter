@@ -91,7 +91,10 @@ public static class DocumentAssembler
             }
 
             var signature = Signature(page, rules);
-            if (current.Count > 0 && IsNewDocument(currentSignature, signature))
+            // Граница исходного PDF: страницы разных файлов никогда не склеиваются,
+            // даже если тип и поля совпали (два акта без номера — разные документы).
+            if (current.Count > 0 &&
+                (current[0].SourcePath != page.SourcePath || IsNewDocument(currentSignature, signature)))
                 Flush();
 
             current.Add(page);

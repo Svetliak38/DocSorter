@@ -99,6 +99,22 @@ public static class SelfTest
         Check("контейнер кириллицей", ContainerValidator.Find("СIСИ1700670Р - 45G1", "x.pdf") == "CICU1700670");
         Check("контейнер с пробелом", ContainerValidator.Find("контейнер CICU 1753915", "x.pdf") == "CICU1753915");
 
+        // Граница исходного PDF (ревью 08.12.2026: Logic.cs, Assemble)
+        PageRef P(string src, int index, string type = "act") => new()
+        {
+            SourcePath = src,
+            Index = index,
+            Text = "Акт об оказании услуг",
+            Type = type,
+        };
+        var emptyRules = new RulesConfig();
+        var twoPdfs = DocumentAssembler.Assemble(
+            new[] { P(@"C:\in\a.pdf", 1), P(@"C:\in\b.pdf", 1) }, true, emptyRules);
+        Check("страницы разных PDF не склеиваются", twoPdfs.Count == 2);
+        var onePdf = DocumentAssembler.Assemble(
+            new[] { P(@"C:\in\a.pdf", 1), P(@"C:\in\a.pdf", 2) }, true, emptyRules);
+        Check("страницы одного PDF остаются вместе", onePdf.Count == 1 && onePdf[0].Pages.Count == 2);
+
         return (passed, failed);
     }
 }
