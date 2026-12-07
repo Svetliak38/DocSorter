@@ -32,6 +32,11 @@ to https://github.com/Svetliak38/DocSorter in any fork or redistribution.
 
 ## Limitations
 
-- Windows 10/11 x64, Russian OCR language pack recommended.
-- ГУ-27, ГУ-2б and bills of lading are configured from regulations;
-  real scans are needed for fine-tuning.
+- Windows 10/11 x64; OCR uses Windows OCR, so the language pack for the document language is required.
+- Every page is re-rendered to JPEG 88%; the text layer of the source PDF is not preserved.
+- Pairs are split by the “original waybill” marker; without the marker — two pages per pair,
+  so a missing reverse side may shift the pairs.
+- Transport documents — rail waybills (СМГС, ГУ-27, ГУ-2б) and bills of lading — are recognized
+  by keywords and form fields; field accuracy is tuned on real scans.
+- Container registry: all sheets are read; expected columns are “Container number”
+  (aliases: “КТК number”, “Container”) and “Owner”.
