@@ -202,6 +202,20 @@ public static class SelfTest
         Check("пары не смешивают файлы", pairPages.Count == 2 &&
             pairPages.All(g => g.Select(p => p.SourcePath).Distinct().Count() == 1));
 
+        // Отброшенная пустая страница видна в манифесте (ревью 08.12.2026)
+        var accDoc = new DocumentItem { DocId = "A1", Type = "act" };
+        accDoc.Pages.Add(new PageRef { SourcePath = @"C:\in\a.pdf", Index = 1, Text = "текст страницы" });
+        var accGroup = new DocumentGroup { Key = "k" };
+        accGroup.Docs.Add(accDoc);
+        var accItem = new ResultItem { Group = accGroup, FileName = "a.pdf" };
+        var accMap = new Dictionary<string, (int Pages, string? Error)>
+        {
+            [@"C:\in\a.pdf"] = (2, null),
+        };
+        Pipeline.AnnotateSkippedPages(new List<ResultItem> { accItem }, accMap);
+        Check("пропущенная пустая страница видна в манифесте",
+            accItem.Note.Contains("пропущено пустых страниц: 1"));
+
         return (passed, failed);
     }
 }

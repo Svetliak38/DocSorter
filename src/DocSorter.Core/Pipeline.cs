@@ -91,6 +91,7 @@ public sealed class Pipeline
 
         void AppendMissingFiles(List<ResultItem> items)
         {
+            AnnotateSkippedPages(items, perFile);
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in items)
                 foreach (var document in item.Docs)
@@ -608,6 +609,38 @@ public sealed class Pipeline
         }
     }
 
+
+    /// <summary>
+    /// Страницы, отброшенные как пустые (OCR-текст короче 20 символов), оставляют
+    /// след в манифесте: «пропущено пустых страниц: N», а не тихое исчезновение.
+    /// </summary>
+    public static void AnnotateSkippedPages(
+        List<ResultItem> items,
+        IReadOnlyDictionary<string, (int Pages, string? Error)> perFile)
+    {
+        var used = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items)
+            foreach (var document in item.Docs)
+                foreach (var page in document.Pages)
+                    used[page.SourcePath] = used.TryGetValue(page.SourcePath, out var count) ? count + 1 : 1;
+
+        var annotated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items)
+        {
+            foreach (var source in item.Docs
+                         .SelectMany(d => d.Pages.Select(p => p.SourcePath))
+                         .Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (!perFile.TryGetValue(source, out var info)) continue;
+                if (!used.TryGetValue(source, out var usedPages)) continue;
+                var skipped = info.Pages - usedPages;
+                if (skipped <= 0 || !annotated.Add(source)) continue;
+                item.Note = item.Note.Length > 0
+                    ? item.Note + $"; пропущено пустых страниц: {skipped}"
+                    : $"пропущено пустых страниц: {skipped}";
+            }
+        }
+    }
 
     private static readonly System.Text.RegularExpressions.Regex TitleMarker =
         new(@"оригинал\w*\s*накладн", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
