@@ -41,8 +41,10 @@ public partial class MainWindow : Window
             if (Environment.GetCommandLineArgs().Contains("--smoke"))
             {
                 ModeBox.SelectedIndex = 2;
+                ThemeBox.SelectedIndex = 3;
+                Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
                 var mode = (ModeBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content;
-                WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; clear={ClearButton.Content}; mode={mode}; status={StatusText.Text}; skin={ThemeBox.SelectedIndex}; langSel={((System.Windows.Controls.ComboBoxItem)LangBox.SelectedItem)?.Content}; langItems={string.Join(",", LangBox.Items.OfType<System.Windows.Controls.ComboBoxItem>().Select(i => i.Content))}");
+                WriteLog($"smoke lang={Localization.LanguageCode}; title={Title}; run={RunButton.Content}; clear={ClearButton.Content}; mode={mode}; status={StatusText.Text}; skin={ThemeBox.SelectedIndex}; langSel={((System.Windows.Controls.ComboBoxItem)LangBox.SelectedItem)?.Content}; langItems={string.Join(",", LangBox.Items.OfType<System.Windows.Controls.ComboBoxItem>().Select(i => i.Content))}; themeSel={((System.Windows.Controls.ComboBoxItem)ThemeBox.SelectedItem)?.Content}; themeIdx={ThemeBox.SelectedIndex}");
             }
         };
     }
@@ -116,17 +118,26 @@ public partial class MainWindow : Window
     {
         if (!_ready || LangBox.SelectedIndex < 0) return;
         Localization.Current = (Localization.UiLanguage)LangBox.SelectedIndex;
-        Localization.Apply(this);
-        WriteLog($"language -> {Localization.LanguageCode}");
-        SaveSettings();
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            Localization.Apply(this);
+            WriteLog($"language -> {Localization.LanguageCode}");
+            SaveSettings();
+        }), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     private void Theme_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (!_ready) return;
         var index = Math.Clamp(ThemeBox.SelectedIndex, 0, SkinCodes.Length - 1);
-        ApplySkin(SkinCodes[index]);
-        SaveSettings();
+        var code = SkinCodes[index];
+
+        // применяем после того, как ComboBox завершит выбор, иначе он откатывается
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            ApplySkin(code);
+            SaveSettings();
+        }), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     private static readonly string[] SkinCodes = { "graphite", "classic", "minimal", "comfort" };
