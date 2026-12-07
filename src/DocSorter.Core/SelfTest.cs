@@ -46,6 +46,10 @@ public static class SelfTest
             FieldExtractor.FindNumber("Акт № 123 от 07.12.2026", "act", actRule) == "123");
         Check("одиночная З в номере не теряется",
             FieldExtractor.FindNumber("Акт № 12 З от 07.12.2026", "act", actRule) == "123");
+        Check("номер реализации извлекается",
+            FieldExtractor.FindRealization("Реализация № 1001 от 01.12.2026") == "1001");
+        Check("фраза без номера не даёт реализацию",
+            FieldExtractor.FindRealization("реализация услуг по договору") == "");
         Check("номер счёта-фактуры с ведущими нулями",
             FieldExtractor.FindNumber("Счёт-фактура № 00000365 от 26.12.2011", "invoice", null) == "00000365");
 

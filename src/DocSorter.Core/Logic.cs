@@ -169,18 +169,38 @@ public static class GroupBuilder
             }
 
             // 2) Прямая ссылка счёта на номер акта: «к акту № ...».
-            foreach (var invoice in remaining.Where(d => d.Type == "invoice").ToList())
+            // Уникальность проверяем с обеих сторон: один счёт — один акт, и на акт
+            // не должно ссылаться несколько счетов. Конфликт номеров реализации
+            // ссылку не отменяет: это не подтверждение связи, а повод для проверки.
+            var candidates = new List<(DocumentItem Act, DocumentItem Invoice)>();
+            foreach (var invoice in remaining.Where(d => d.Type == "invoice"))
             {
                 var act = FindReferencedAct(invoice, remaining);
-                if (act == null) continue;
-                if (HasContractConflict(new[] { act, invoice })) continue;
+                if (act != null) candidates.Add((act, invoice));
+            }
 
-                var deal = new DocumentGroup { Key = $"inn:{innGroup.Key}:ref:{act.DocId}" };
-                deal.Docs.Add(act);
-                deal.Docs.Add(invoice);
+            var sharedActs = candidates
+                .GroupBy(c => c.Act.DocId)
+                .Where(g => g.Count() > 1)
+                .Select(g => g.Key)
+                .ToHashSet();
+            var sharedInvoices = candidates
+                .Where(c => sharedActs.Contains(c.Act.DocId))
+                .Select(c => c.Invoice)
+                .ToHashSet();
+
+            foreach (var candidate in candidates)
+            {
+                if (sharedActs.Contains(candidate.Act.DocId)) continue;
+                if (HasContractConflict(new[] { candidate.Act, candidate.Invoice })) continue;
+                if (HasRealizationConflict(candidate.Act, candidate.Invoice)) continue;
+
+                var deal = new DocumentGroup { Key = $"inn:{innGroup.Key}:ref:{candidate.Act.DocId}" };
+                deal.Docs.Add(candidate.Act);
+                deal.Docs.Add(candidate.Invoice);
                 groups.Add(deal);
-                remaining.Remove(act);
-                remaining.Remove(invoice);
+                remaining.Remove(candidate.Act);
+                remaining.Remove(candidate.Invoice);
             }
 
             // 3) Связь не подтверждена — не склеиваем и объясняем причину.
@@ -193,7 +213,9 @@ public static class GroupBuilder
             {
                 var single = new DocumentGroup { Key = $"{document.Type}:{document.DocId}" };
                 single.Docs.Add(document);
-                single.Ambiguous = ConflictReason(document, realizations, docs.Count);
+                single.Ambiguous = sharedActs.Contains(document.DocId) || sharedInvoices.Contains(document)
+                    ? "на акт ссылаются несколько счетов — связь не подтверждена"
+                    : ConflictReason(document, realizations, docs.Count);
                 groups.Add(single);
             }
         }
@@ -221,6 +243,14 @@ public static class GroupBuilder
         return groups;
 
         int Order(DocumentItem d) => order.TryGetValue(d.Type, out var value) ? value : 9;
+    }
+
+    private static bool HasRealizationConflict(DocumentItem first, DocumentItem second)
+    {
+        var left = first.Field("realization");
+        var right = second.Field("realization");
+        return left.Length > 0 && right.Length > 0 &&
+               !string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool HasContractConflict(IEnumerable<DocumentItem> documents)

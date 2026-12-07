@@ -265,7 +265,7 @@ public static class FieldExtractor
     public static string FindRealization(string text)
     {
         var match = Regex.Match(text,
-            @"реализаци[а-яё]*\s*(?:№|N|номер)?\s*([A-Za-zА-Яа-я0-9][A-Za-zА-Яа-я0-9\-\/]{0,19})",
+            @"реализаци[а-яё]*\s*(?:№|N|номер)\s*№?\s*([A-Za-zА-Яа-я0-9][A-Za-zА-Яа-я0-9\-\/]{0,19})",
             RegexOptions.IgnoreCase);
         return match.Success ? match.Groups[1].Value.Trim(' ', '.', ',', '-', '/') : "";
     }
