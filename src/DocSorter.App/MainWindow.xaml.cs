@@ -282,10 +282,14 @@ public partial class MainWindow : Window
             });
         }
 
-        StatusText.Text = $"Готово: {result.Items.Count} докум., " +
-                          $"готово {result.Count(ItemStatus.Ok)}, " +
-                          $"проверить {result.Count(ItemStatus.Review)}, " +
-                          $"неполные {result.Count(ItemStatus.Incomplete)}";
+        var elapsed = TimeSpan.FromSeconds(result.ElapsedSeconds);
+        var savedMinutes = result.Items.Count * 3; // грубая оценка: 3 минуты ручной работы на документ
+
+        StatusText.Text =
+            $"Готово за {FormatTime(elapsed)} · " +
+            $"документов {result.Items.Count}, готово {result.Count(ItemStatus.Ok)}, " +
+            $"проверить {result.Count(ItemStatus.Review)}, неполные {result.Count(ItemStatus.Incomplete)} · " +
+            $"сэкономлено ≈ {FormatTime(TimeSpan.FromMinutes(savedMinutes))}";
 
         Log($"Файлов: {result.FilesTotal}, страниц: {result.PagesTotal}, документов: {result.Items.Count}");
         foreach (var error in result.Errors) Log("Ошибка: " + error);
@@ -294,6 +298,13 @@ public partial class MainWindow : Window
         OpenRegistryButton.IsEnabled = result.RegistryPath != null && File.Exists(result.RegistryPath);
         OpenReviewButton.IsEnabled = result.ReviewPath != null && File.Exists(result.ReviewPath);
         Progress.Value = Progress.Maximum;
+    }
+
+    private static string FormatTime(TimeSpan value)
+    {
+        if (value.TotalHours >= 1) return $"{(int)value.TotalHours} ч {value.Minutes} мин";
+        if (value.TotalMinutes >= 1) return $"{value.Minutes} мин {value.Seconds} с";
+        return $"{value.Seconds} с";
     }
 
     private static string StatusLabel(ItemStatus status) => status switch

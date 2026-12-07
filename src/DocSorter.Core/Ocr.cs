@@ -20,6 +20,7 @@ public sealed class OcrService
     };
 
     private readonly OcrEngine _engine;
+    private readonly List<OcrEngine> _extraEngines = new();
     private readonly int _renderWidth;
     private readonly string _cacheDir;
 
@@ -33,6 +34,23 @@ public sealed class OcrService
         _engine = OcrEngine.TryCreateFromLanguage(language)
                   ?? throw new InvalidOperationException(
                       $"Windows OCR для языка '{settings.Language}' недоступен. Установите языковой пакет.");
+
+        foreach (var tag in new[] { "en-US", "zh-Hans" })
+        {
+            try
+            {
+                var extraLanguage = new Language(tag);
+                if (!OcrEngine.IsLanguageSupported(extraLanguage)) continue;
+
+                var extra = OcrEngine.TryCreateFromLanguage(extraLanguage);
+                if (extra != null && extra.RecognizerLanguage.LanguageTag != _engine.RecognizerLanguage.LanguageTag)
+                    _extraEngines.Add(extra);
+            }
+            catch (Exception)
+            {
+                // языка нет — работаем без него
+            }
+        }
     }
 
     public Task<List<PageRef>> ProcessPdfAsync(
@@ -134,6 +152,17 @@ public sealed class OcrService
                 }
             }
 
+            // страницы без кириллицы дополнительно читаем английским и китайским движками
+            if (bestImage != null && _extraEngines.Count > 0 && !HasCyrillic(pageRef.Text))
+            {
+                foreach (var extraEngine in _extraEngines)
+                {
+                    var extraText = Recognize(extraEngine, bestImage, bestWidth, bestHeight);
+                    if (extraText.Length > 10)
+                        pageRef.Text = pageRef.Text.Length == 0 ? extraText : pageRef.Text + "\n" + extraText;
+                }
+            }
+
             pageRef.HasStamp = DetectStamp(bestImage, bestWidth, bestHeight);
 
             var jpegPath = Path.Combine(tempDir, $"{fileHash}_p{pageNumber}.jpg");
@@ -170,12 +199,14 @@ public sealed class OcrService
         return (targetWidth, (int)Math.Round(targetWidth * aspect));
     }
 
-    private string Recognize(byte[] bgra, int width, int height)
+    private string Recognize(byte[] bgra, int width, int height) => Recognize(_engine, bgra, width, height);
+
+    private static string Recognize(OcrEngine engine, byte[] bgra, int width, int height)
     {
         try
         {
             using var software = ToSoftwareBitmap(bgra, width, height);
-            var result = _engine.RecognizeAsync(software).AsTask().GetAwaiter().GetResult();
+            var result = engine.RecognizeAsync(software).AsTask().GetAwaiter().GetResult();
             return result.Text ?? "";
         }
         catch (Exception)
@@ -183,6 +214,9 @@ public sealed class OcrService
             return "";
         }
     }
+
+    private static bool HasCyrillic(string text) =>
+        text.Any(ch => ch is >= 'А' and <= 'я');
 
     private static SoftwareBitmap ToSoftwareBitmap(byte[] bgra, int width, int height)
     {
