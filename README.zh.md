@@ -1,7 +1,18 @@
 # DocSorter（中文）
 
+**版本 0.3.3 beta** · Windows 10/11 x64 · 离线 · [下载](https://github.com/Svetliak38/DocSorter/releases/latest)
+
+Русский: [README.md](README.md) · English: [README.en.md](README.en.md)
+
 离线 Windows 工具：对扫描的 PDF 文档进行识别、分类、重命名，按集装箱所有者分文件夹，
 并生成 Excel 登记表。无需联网，文档不上传。
+
+## 0.3.3 新功能
+
+- 操作员确认集装箱号：CSV 以文件 SHA-256 和页码为键；同一路径下文件被替换后，确认不再生效。
+- 同一页出现两条不同的确认时不生效，文档保留在待检查状态。
+- 报告中显示由谁、何时确认了集装箱号，以及两个原始候选值。
+- 集装箱号会在文件名中查找；第一次识别漏掉的小号会以更高分辨率重新识别。
 
 ## 功能
 

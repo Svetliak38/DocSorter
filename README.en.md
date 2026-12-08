@@ -1,7 +1,21 @@
 # DocSorter (English)
 
+**Version 0.3.3 beta** · Windows 10/11 x64 · offline · [download](https://github.com/Svetliak38/DocSorter/releases/latest)
+
+Русский: [README.md](README.md) · 中文: [README.zh.md](README.zh.md)
+
 Offline Windows tool that sorts scanned PDFs: finds document type, extracts fields,
 builds sets, creates owner folders and an Excel registry. No cloud, no internet.
+
+## What's new in 0.3.3
+
+- Operator confirmation of the container number: CSV keyed by the file SHA-256 and page
+  number; if the file is replaced at the same path, the confirmation no longer applies.
+- Two different confirmations for one page are not applied: the document stays in review.
+- The report shows who confirmed the container number and when, together with both
+  original candidates.
+- The container number is searched inside the file name and re-read at higher resolution
+  when the small number was missed by the first OCR pass.
 
 ## What it does
 
