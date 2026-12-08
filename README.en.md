@@ -55,10 +55,20 @@ the choice is saved.
 MIT with mandatory attribution: keep “Based on DocSorter by Svetliak” and the link
 to https://github.com/Svetliak38/DocSorter in any fork or redistribution.
 
+## Speed
+
+Measured on a real batch: **285 СМГС files — 455 seconds** on the first run (empty OCR
+cache) and **130 seconds** with a warm cache. The batch is almost entirely single-page.
+There is no separate measurement for 100–200 multi-page scans yet, and parallel OCR is
+not enabled — that decision waits for pilot feedback.
+
 ## Limitations
 
 - Windows 10/11 x64; OCR uses Windows OCR, so the language pack for the document language is required.
-- Every page is re-rendered to JPEG 88%; the text layer of the source PDF is not preserved.
+- Text is preserved in the output PDF (searchable PDF): pages that already have a text
+  layer are imported as is, and scans get an invisible layer built from recognized words,
+  so search and selection work in the output file. If the import or the layer fails, the
+  report shows “текстовый слой не сохранён: N стр.” (text layer not preserved).
 - Pairs are split by the “original waybill” marker; without the marker — two pages per pair,
   so a missing reverse side may shift the pairs.
 - Transport documents — rail waybills (СМГС, ГУ-27, ГУ-2б) and bills of lading — are recognized
