@@ -347,7 +347,7 @@ public static class DuplicateDetector
     public static void Mark(List<DocumentItem> documents)
     {
         var byHash = new Dictionary<string, string>();
-        var byKey = new Dictionary<string, DocumentItem>();
+        var byKey = new Dictionary<string, List<DocumentItem>>();
 
         foreach (var document in documents)
         {
@@ -370,22 +370,37 @@ public static class DuplicateDetector
             // Логический ключ — только при полных реквизитах: номер без даты или без
             // заказчика/ИНН не доказывает дубль и склеивает разные документы.
             if (document.Type == "unknown" || number.Length == 0) continue;
-            if (date.Length == 0) continue;
+            // У СМГС даты в бланке часто нет: при известном КТК номера и отправителя
+            // достаточно, чтобы отличить копию от другой накладной.
+            if (date.Length == 0 && document.Field("container").Length == 0) continue;
             if (inn.Length == 0 && customer.Length == 0) continue;
 
             var key = string.Join("|", document.Type, inn, number, date, customer.ToLowerInvariant());
-            if (byKey.TryGetValue(key, out var duplicate))
+            if (byKey.TryGetValue(key, out var group))
             {
+                // В группе могут быть документы с разными КТК: ищем совместимый,
+                // а не только первый. Иначе повтор B сравнивался бы с A.
+                DocumentItem? duplicate = null;
+                foreach (var candidate in group)
+                {
+                    var containerA = document.Field("container");
+                    var containerB = candidate.Field("container");
+                    if (containerA.Length > 0 && containerB.Length > 0 &&
+                        !string.Equals(containerA, containerB, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    duplicate = candidate;
+                    break;
+                }
+
+                if (duplicate == null)
+                {
+                    group.Add(document);
+                    continue;
+                }
+
                 // Одинаковые реквизиты при разном числе страниц — скорее разные документы
                 // с совпавшей шапкой: такой случай идёт в проверку, а не в дубль.
-                // Разные подтверждённые КТК — это разные накладные, а не дубль;
-                // если контейнер известен только у одной, считаем копией.
-                var containerA = document.Field("container");
-                var containerB = duplicate.Field("container");
-                if (containerA.Length > 0 && containerB.Length > 0 &&
-                    !string.Equals(containerA, containerB, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
                 if (document.Pages.Count == duplicate.Pages.Count)
                 {
                     document.DuplicateOf = duplicate.DocId;
@@ -396,7 +411,7 @@ public static class DuplicateDetector
                 continue;
             }
 
-            byKey[key] = document;
+            byKey[key] = new List<DocumentItem> { document };
         }
     }
 

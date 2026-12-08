@@ -321,13 +321,6 @@ public static class FieldExtractor
             if (Acceptable(raw, clamped)) return clamped;
         }
 
-        foreach (Match match in Regex.Matches(block, @"(?:№|N\s?[0-9QqGgОо])\s*([0-9ООЗ](?:[0-9ООЗ\s]{2,11}))"))
-        {
-            var raw = match.Groups[1].Value;
-            var digits = NumberDigits(raw);
-            if (Acceptable(raw, digits)) return Clamp(digits, docType);
-        }
-
         return "";
 
         // Захват из одних букв (например, «ООО») номером не считается:

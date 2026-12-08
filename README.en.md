@@ -1,21 +1,21 @@
 # DocSorter (English)
 
-**Version 0.3.3 beta** · Windows 10/11 x64 · offline · [download](https://github.com/Svetliak38/DocSorter/releases/latest)
+**Version 0.3.4 beta** · Windows 10/11 x64 · offline · [download](https://github.com/Svetliak38/DocSorter/releases/latest)
 
 Русский: [README.md](README.md) · 中文: [README.zh.md](README.zh.md)
 
 Offline Windows tool that sorts scanned PDFs: finds document type, extracts fields,
 builds sets, creates owner folders and an Excel registry. No cloud, no internet.
 
-## What's new in 0.3.3
+## What's new in 0.3.4
 
-- Operator confirmation of the container number: CSV keyed by the file SHA-256 and page
-  number; if the file is replaced at the same path, the confirmation no longer applies.
-- Two different confirmations for one page are not applied: the document stays in review.
-- The report shows who confirmed the container number and when, together with both
-  original candidates.
-- The container number is searched inside the file name and re-read at higher resolution
-  when the small number was missed by the first OCR pass.
+- The СМГС dispatch number is chosen by the field 29 area: a foreign eight-digit number
+  (wagon number, cargo code, invoice number) does not get into the file name.
+- Excel: the “Wagon” column is last, every row has 15 values, including rows for broken
+  and empty PDFs.
+- Deduplication: different container numbers with the same requisites are different
+  waybills; a repeated copy finds its own pair instead of the first match.
+- Invoices: dashes `–`/`—` and a Latin `O` in the number are recognized.
 
 ## What it does
 
@@ -28,8 +28,8 @@ builds sets, creates owner folders and an Excel registry. No cloud, no internet.
 
 ## Install
 
-The current version is **0.3.3** (pilot). The release contains one archive named
-`DocSorter-pilot-0.3.3-<build>-win-x64.zip`.
+The current version is **0.3.4** (pilot). The release contains one archive named
+`DocSorter-pilot-0.3.4-<build>-win-x64.zip`.
 
 1. Download it from the [latest release](https://github.com/Svetliak38/DocSorter/releases/latest).
 2. Unpack to any folder, for example `C:\DocSorter`.
@@ -40,7 +40,7 @@ There is no installer in the pilot. Releases 0.3.0–0.3.2 stay in history with 
 file names (`DocSorter-App-*.zip`, `DocSorter-Setup-*.exe`) — for testing use the latest
 release only.
 
-Current version: **0.3.3**. Older releases are marked “archive” and kept for history;
+Current version: **0.3.4**. Older releases are marked “archive” and kept for history;
 the full list of changes is in [CHANGELOG.md](CHANGELOG.md).
 
 On the first run Windows may show SmartScreen: More info → Run anyway.
@@ -52,8 +52,9 @@ the choice is saved.
 
 ## License
 
-MIT with mandatory attribution: keep “Based on DocSorter by Svetliak” and the link
-to https://github.com/Svetliak38/DocSorter in any fork or redistribution.
+License based on MIT with an additional attribution requirement: keep
+“Based on DocSorter by Svetliak” and the link to the repository in any fork or
+redistribution. See [LICENSE](LICENSE); third-party notices — [NOTICE](NOTICE).
 
 ## Speed
 

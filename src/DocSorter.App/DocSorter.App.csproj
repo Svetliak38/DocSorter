@@ -12,7 +12,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>DocSorter</AssemblyName>
     <RootNamespace>DocSorter.App</RootNamespace>
-    <Version>0.3.3</Version>
+    <Version>0.3.4</Version>
     <Product>DocSorter</Product>
     <Company>DocSorter</Company>
     <Description>Сортировка PDF-документов: комплекты, имена, реестр</Description>
@@ -24,6 +24,8 @@
 
   <ItemGroup>
     <None Include="..\..\rules.yaml" Link="rules.yaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\NOTICE" Link="NOTICE" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -106,6 +106,44 @@ public static class SelfTest
         DuplicateDetector.Mark(new List<DocumentItem> { smgsC, smgsD });
         Check("одинаковые реквизиты и КТК — дубль", smgsD.DuplicateOf == smgsC.DocId);
 
+        // A → B → повтор B: третий должен ссылаться на B, а не на A.
+        var seqA = MakeSmgs("seqA", "CICU1753915");
+        var seqB = MakeSmgs("seqB", "CULU6191153");
+        var seqB2 = MakeSmgs("seqB2", "CULU6191153");
+        DuplicateDetector.Mark(new List<DocumentItem> { seqA, seqB, seqB2 });
+        Check("A, B, повтор B: повтор ссылается на B", seqB2.DuplicateOf == "seqB");
+        Check("A, B, повтор B: A и B не дубли", seqA.DuplicateOf == null && seqB.DuplicateOf == null);
+
+        var revB = MakeSmgs("revB", "CULU6191153");
+        var revA = MakeSmgs("revA", "CICU1753915");
+        var revA2 = MakeSmgs("revA2", "CICU1753915");
+        DuplicateDetector.Mark(new List<DocumentItem> { revB, revA, revA2 });
+        Check("B, A, повтор A: повтор ссылается на A", revA2.DuplicateOf == "revA");
+
+        // Девятизначный захват вне поля 29 не должен стать номером отправки.
+        var zoneDoc = new DocumentItem { Type = "smgs", DocId = "zone9" };
+        var zonePage = new PageRef
+        {
+            SourcePath = "zone9.pdf",
+            Index = 1,
+            Text = "Оригинал накладной 29 Отправка № 123456789",
+            ImageWidth = 2550,
+            ImageHeight = 3606,
+        };
+        zonePage.Words.Add(new OcrWord { Text = "123456789", X = 300, Y = 2100, Width = 250, Height = 40 });
+        zoneDoc.Pages.Add(zonePage);
+        var zoneRulesFile = FindRulesFile();
+        if (zoneRulesFile != null)
+        {
+            FieldExtractor.Extract(zoneDoc, RulesConfig.Load(zoneRulesFile));
+            Check("девятизначное число вне поля 29 не становится отправкой",
+                zoneDoc.Field("number") == "");
+        }
+        else
+        {
+            Check("правила для проверки зоны поля 29", false);
+        }
+
         // Имена
         var values = new Dictionary<string, string>
         {

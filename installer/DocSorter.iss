@@ -1,5 +1,5 @@
 #define MyAppName "DocSorter"
-#define MyAppVersion "0.3.3"
+#define MyAppVersion "0.3.4"
 #define MyAppPublisher "Svetliak"
 #define MyAppURL "https://github.com/Svetliak38/DocSorter"
 #define MyAppExeName "DocSorter.exe"

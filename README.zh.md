@@ -1,18 +1,18 @@
 # DocSorter（中文）
 
-**版本 0.3.3 beta** · Windows 10/11 x64 · 离线 · [下载](https://github.com/Svetliak38/DocSorter/releases/latest)
+**版本 0.3.4 beta** · Windows 10/11 x64 · 离线 · [下载](https://github.com/Svetliak38/DocSorter/releases/latest)
 
 Русский: [README.md](README.md) · English: [README.en.md](README.en.md)
 
 离线 Windows 工具：对扫描的 PDF 文档进行识别、分类、重命名，按集装箱所有者分文件夹，
 并生成 Excel 登记表。无需联网，文档不上传。
 
-## 0.3.3 新功能
+## 0.3.4 新功能
 
-- 操作员确认集装箱号：CSV 以文件 SHA-256 和页码为键；同一路径下文件被替换后，确认不再生效。
-- 同一页出现两条不同的确认时不生效，文档保留在待检查状态。
-- 报告中显示由谁、何时确认了集装箱号，以及两个原始候选值。
-- 集装箱号会在文件名中查找；第一次识别漏掉的小号会以更高分辨率重新识别。
+- СМГС 的发送号按第 29 栏区域选择：无关的八位数字（车号、货物代码、发票号）不会进入文件名。
+- Excel：「车号」列放在最后，每行 15 个值，包括损坏和空 PDF 的行。
+- 去重：相同要件但集装箱号不同的单据视为不同运单；重复副本会找到自己的原单。
+- 发票：编号中的长破折号 `–`/`—` 和拉丁字母 `O` 可以识别。
 
 ## 功能
 
@@ -25,8 +25,8 @@
 
 ## 安装
 
-当前版本为 **0.3.3**（测试版）。发布页提供一个压缩包：
-`DocSorter-pilot-0.3.3-<构建>-win-x64.zip`。
+当前版本为 **0.3.4**（测试版）。发布页提供一个压缩包：
+`DocSorter-pilot-0.3.4-<构建>-win-x64.zip`。
 
 1. 从[最新发布页](https://github.com/Svetliak38/DocSorter/releases/latest)下载压缩包。
 2. 解压到任意目录，例如 `C:\DocSorter`。
@@ -36,7 +36,7 @@
 测试版不提供安装程序。0.3.0–0.3.2 作为历史版本保留，文件名不同
 （`DocSorter-App-*.zip`、`DocSorter-Setup-*.exe`）——测试请只使用最新发布版。
 
-当前版本：**0.3.3**。旧版本标记为“归档”并保留作历史；完整变更见
+当前版本：**0.3.4**。旧版本标记为“归档”并保留作历史；完整变更见
 [CHANGELOG.md](CHANGELOG.md)。
 
 首次运行时 Windows 可能显示 SmartScreen：更多信息 → 仍要运行。
@@ -47,8 +47,9 @@
 
 ## 许可证
 
-MIT，但必须保留署名：“Based on DocSorter by Svetliak” 以及
-https://github.com/Svetliak38/DocSorter 链接（修改或再分发时）。
+基于 MIT 的许可证，附加署名要求：修改或再分发时保留
+“Based on DocSorter by Svetliak” 以及仓库链接。详见 [LICENSE](LICENSE)，
+第三方组件见 [NOTICE](NOTICE)。
 
 ## 速度
 
