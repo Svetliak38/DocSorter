@@ -26,6 +26,8 @@ if (argv.Count == 0 || argv.Contains("--help") || argv.Contains("-h"))
       --sort      разложить по папкам типов документов
       --by-cou    раскладывать по папкам собственников из реестра (нужен --cou)
       --cou       путь к файлу реестр (xlsx или csv)
+      --cou       путь к файлу реестр (xlsx или csv)
+      --confirm   файл подтверждений КТК (CSV: filename;sha256;page;container;confirmed_by;confirmed_at)
       --cou-check проверить чтение реестр: сколько записей и примеры
       --dump-text распечатать OCR-текст PDF для отладки
       --rules     путь к rules.yaml
@@ -100,6 +102,7 @@ if (argv.Contains("--cou-check"))
 }
 
 var couPath = Option("--cou");
+var confirmPath = Option("--confirm");
 var mode = argv.Contains("--sort") ? OutputMode.SortByType
     : argv.Contains("--by-cou") ? OutputMode.ByCou
     : argv.Contains("--pairs") ? OutputMode.Pairs
@@ -115,7 +118,7 @@ var progress = new Progress<PipelineProgress>(p =>
 try
 {
     var result = await pipeline.RunAsync(
-        new PipelineOptions(input, output, split, dryRun, rulesPath, mode, couPath), progress);
+        new PipelineOptions(input, output, split, dryRun, rulesPath, mode, couPath, confirmPath), progress);
 
     Console.WriteLine();
     Console.WriteLine($"Файлов: {result.FilesTotal}, страниц: {result.PagesTotal}, документов: {result.Items.Count}");

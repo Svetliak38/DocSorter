@@ -155,6 +155,7 @@ public static class FieldExtractor
             container = "";
             containerSource = "";
             containerConflict = $"КТК не подтверждён: по документу {confirmedCode}, в имени {nameCode}";
+            document.Fields["container_candidates"] = $"по документу {confirmedCode}, в имени {nameCode}";
         }
         else if (confirmedCode.Length > 0)
         {

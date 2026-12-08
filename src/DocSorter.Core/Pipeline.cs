@@ -16,7 +16,8 @@ public sealed record PipelineOptions(
     bool DryRun = false,
     string? RulesPath = null,
     OutputMode Mode = OutputMode.Sets,
-    string? CouPath = null)
+    string? CouPath = null,
+    string? ConfirmationsPath = null)
 {
     public bool MergeAll => Mode == OutputMode.Single;
 }
@@ -173,9 +174,59 @@ public sealed class Pipeline
                 FieldExtractor.Extract(documents[i], rules);
             }
 
+            // Подтверждения КТК оператором: ключ — SHA-256 файла и номер страницы.
+            var confirmations = new List<ContainerConfirmation>();
+            if (!string.IsNullOrWhiteSpace(options.ConfirmationsPath))
+            {
+                try
+                {
+                    confirmations = ContainerConfirmations.Load(options.ConfirmationsPath!);
+                }
+                catch (Exception exception)
+                {
+                    result.Errors.Add($"Подтверждения: {exception.Message}");
+                }
+            }
+
+            if (confirmations.Count > 0)
+            {
+                var fileHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var document in documents)
+                {
+                    if (document.Pages.Count == 0) continue;
+                    var page = document.Pages[0];
+                    if (!fileHashes.TryGetValue(page.SourcePath, out var hash))
+                    {
+                        hash = Sha256File(page.SourcePath);
+                        fileHashes[page.SourcePath] = hash;
+                    }
+
+                    var confirmation = ContainerConfirmations.Find(confirmations, hash, page.Index);
+                    if (confirmation == null) continue;
+
+                    if (!ContainerValidator.IsValid(confirmation.Container))
+                    {
+                        document.Issues.Add(
+                            $"подтверждение отклонено: КТК {confirmation.Container} не проходит контрольную цифру");
+                        continue;
+                    }
+
+                    var previous = document.Field("container");
+                    document.Fields["container"] = confirmation.Container;
+                    document.Fields["container_source"] = "подтверждено вручную";
+                    document.Fields["container_confirmed"] = confirmation.Container;
+                    document.Fields["confirmed_by"] = confirmation.ConfirmedBy;
+                    document.Fields["confirmed_at"] = confirmation.ConfirmedAt;
+                    // Подтверждение снимает неопределённость: конфликтные замечания
+                    // уходят, решение попадает в отчёт отдельной отметкой.
+                    document.Issues.RemoveAll(issue => issue == "номер контейнера не найден" ||
+                                                       issue.StartsWith("КТК не подтверждён", StringComparison.Ordinal));
+                    document.Fields["container_previous"] = previous;
+                }
+            }
+
             DuplicateDetector.Mark(documents);
             var groups = GroupBuilder.Build(documents, rules);
-
             var items = new List<ResultItem>();
             foreach (var group in groups)
             {
@@ -276,7 +327,10 @@ public sealed class Pipeline
                     var foreignContainers = nameContainers
                         .Where(name => !string.Equals(name, container, StringComparison.OrdinalIgnoreCase))
                         .ToList();
-                    if (container.Length > 0 && foreignContainers.Count > 0)
+                    // Ручное подтверждение решает спор имени и документа: оператор
+                    // уже сверил скан, повторно отправлять в проверку не нужно.
+                    if (container.Length > 0 && foreignContainers.Count > 0 &&
+                        document.Field("container_confirmed").Length == 0)
                     {
                         status = ItemStatus.Review;
                         notes.Add($"в имени файла {string.Join(", ", foreignContainers)}, в документе {container}");
@@ -285,6 +339,14 @@ public sealed class Pipeline
                     var containerSource = document.Field("container_source");
                     if (containerSource.Length > 0 && containerSource != "текст")
                         notes.Add($"КТК из: {containerSource}");
+
+                    var confirmed = document.Field("container_confirmed");
+                    if (confirmed.Length > 0)
+                    {
+                        var candidates = document.Field("container_candidates");
+                        notes.Add($"КТК подтверждён вручную: {confirmed}" +
+                                  (candidates.Length > 0 ? $" (кандидаты: {candidates})" : ""));
+                    }
 
                     document.Fields["owner"] = owner;
 
@@ -675,6 +737,13 @@ public sealed class Pipeline
     /// Если исходную страницу с текстом не удалось импортировать, это видно в отчёте:
     /// «готово» с потерянным поисковым текстом молча не ставится.
     /// </summary>
+    private static string Sha256File(string path)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
+    }
+
     private static void NoteLostText(ResultItem item, IReadOnlyList<PageRef> lost)
     {
         if (lost.Count == 0) return;
