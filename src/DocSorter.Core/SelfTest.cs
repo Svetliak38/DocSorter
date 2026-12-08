@@ -79,6 +79,33 @@ public static class SelfTest
             Check("rules.yaml найден для проверок классификации и номеров", false);
         }
 
+        Check("номер счёта с длинным тире и вторым №",
+            FieldExtractor.FindNumber("Счёт—фактура № 0000123 от 01.12.2026 № 999999",
+                "invoice", null) == "0000123");
+        Check("захват из одних букв не номер",
+            FieldExtractor.FindNumber("Счёт-фактура ООО от 01.12.2026", "invoice", null) == "");
+
+        DocumentItem MakeSmgs(string id, string container)
+        {
+            var item = new DocumentItem { Type = "smgs", DocId = id };
+            item.Fields["number"] = "11112222";
+            item.Fields["date"] = "01.12.2026";
+            item.Fields["customer"] = "ООО Тест";
+            item.Fields["container"] = container;
+            item.Pages.Add(new PageRef { SourcePath = id + ".pdf", Index = 1 });
+            return item;
+        }
+
+        var smgsA = MakeSmgs("dupA", "CICU1753915");
+        var smgsB = MakeSmgs("dupB", "CULU6191153");
+        DuplicateDetector.Mark(new List<DocumentItem> { smgsA, smgsB });
+        Check("одинаковый номер отправки при разных КТК — не дубль", smgsB.DuplicateOf == null);
+
+        var smgsC = MakeSmgs("dupC", "CICU1753915");
+        var smgsD = MakeSmgs("dupD", "CICU1753915");
+        DuplicateDetector.Mark(new List<DocumentItem> { smgsC, smgsD });
+        Check("одинаковые реквизиты и КТК — дубль", smgsD.DuplicateOf == smgsC.DocId);
+
         // Имена
         var values = new Dictionary<string, string>
         {

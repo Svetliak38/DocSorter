@@ -126,11 +126,11 @@ public static class ExcelRegistry
 {
     private static readonly string[] Columns =
     {
-        "№", "Файл", "Тип", "Заказчик", "ИНН", "Номер", "Контейнер", "Вагон", "Собственник", "Дата",
-        "Сумма", "Стр.", "Статус", "Исходные файлы", "Комментарий",
+        "№", "Файл", "Тип", "Заказчик", "ИНН", "Номер", "Контейнер", "Собственник", "Дата",
+        "Сумма", "Стр.", "Статус", "Исходные файлы", "Комментарий", "Вагон",
     };
 
-    private static readonly double[] Widths = { 6, 46, 20, 32, 15, 14, 16, 12, 24, 11, 12, 6, 13, 46, 40 };
+    private static readonly double[] Widths = { 6, 46, 20, 32, 15, 14, 16, 24, 11, 12, 6, 13, 46, 40, 12 };
 
     public static void Write(string path, IReadOnlyList<ResultItem> items, IReadOnlyDictionary<string, string> meta)
     {
@@ -151,7 +151,7 @@ public static class ExcelRegistry
                 var lost = new object?[]
                 {
                     number++, item.FileName, "", "", "", "", "", "", "", "", 0,
-                    StatusText(item.Status), item.FileName, item.Note,
+                    StatusText(item.Status), item.FileName, item.Note, "",
                 };
                 for (var column = 1; column <= lost.Length; column++)
                     sheet.Cell(row, column).Value = lost[column - 1]?.ToString() ?? "";
@@ -166,13 +166,14 @@ public static class ExcelRegistry
             var values = new object?[]
             {
                 number++, item.FileName, types, document.Field("customer"), document.Field("inn"),
-                document.Field("number"), document.Field("container"), document.Field("wagon"), document.Field("owner"),
+                document.Field("number"), document.Field("container"), document.Field("owner"),
                 document.Field("date"),
                 document.Field("amount"),
                 item.Docs.Sum(d => d.Pages.Count), StatusText(item.Status),
                 string.Join("; ", item.Docs.SelectMany(d => d.Pages.Select(p => p.SourcePath))
                     .Distinct().Select(Path.GetFileName)),
                 item.Note,
+                document.Field("wagon"),
             };
 
             for (var column = 1; column <= values.Length; column++)

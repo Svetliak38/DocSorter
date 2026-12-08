@@ -378,6 +378,14 @@ public static class DuplicateDetector
             {
                 // Одинаковые реквизиты при разном числе страниц — скорее разные документы
                 // с совпавшей шапкой: такой случай идёт в проверку, а не в дубль.
+                // Разные подтверждённые КТК — это разные накладные, а не дубль;
+                // если контейнер известен только у одной, считаем копией.
+                var containerA = document.Field("container");
+                var containerB = duplicate.Field("container");
+                if (containerA.Length > 0 && containerB.Length > 0 &&
+                    !string.Equals(containerA, containerB, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
                 if (document.Pages.Count == duplicate.Pages.Count)
                 {
                     document.DuplicateOf = duplicate.DocId;

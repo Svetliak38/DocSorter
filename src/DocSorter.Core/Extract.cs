@@ -141,12 +141,12 @@ public static class FieldExtractor
             }
         }
 
+        Func<string, bool>? accept = document.Type == "smgs"
+            ? digits => digits.Length != 8 ||
+                        (digits[0] != '0' && InDispatchZone(document, digits))
+            : null;
         var number = FindNumber(text, document.Type, typeRule,
-            document.Type == "smgs" && excluded.Count > 0 ? excluded : null);
-        // Восьмизначный номер проверяем по месту на бланке: поле 29 — правый верх.
-        // Если слово с этим числом найдено вне зоны, это чужой реквизит.
-        if (document.Type == "smgs" && number.Length == 8 && !InDispatchZone(document, number))
-            number = "";
+            document.Type == "smgs" && excluded.Count > 0 ? excluded : null, accept);
         var date = FindDate(text, document.Type, typeRule);
 
         document.Fields["inn"] = inn;
@@ -227,6 +227,9 @@ public static class FieldExtractor
 
     private static string NormalizeOcr(string text)
     {
+        // Тире к дефису: иначе специализированная маска счёта-фактуры не срабатывает.
+        text = text.Replace("\u2013", "-").Replace("\u2014", "-")
+                   .Replace("\u2010", "-").Replace("\u2011", "-");
         text = Regex.Replace(text, @"(?<![\w])0т(?![\w])", "от");
         text = Regex.Replace(text, @"(?<![\w])0Т(?![\w])", "От");
         text = Regex.Replace(text, @"(?<=\d)\s*[0ОOо]\s*[тТ](?=\s|\d|$)", " от");
@@ -276,12 +279,13 @@ public static class FieldExtractor
     }
 
     public static string FindNumber(string text, string docType, DocTypeRule? rule,
-        IReadOnlyCollection<string>? exclude = null)
+        IReadOnlyCollection<string>? exclude = null, Func<string, bool>? accept = null)
     {
         text = NormalizeOcr(text);
         var block = docType.Length > 0 ? TitleBlock(text, docType) : text[..Math.Min(400, text.Length)];
-
         bool Blocked(string digits) => exclude != null && exclude.Contains(digits);
+        bool Acceptable(string raw, string digits) =>
+            digits.Length >= 3 && matchHasDigit(raw) && !Blocked(digits) && (accept == null || accept(digits));
 
         if (rule != null)
         {
@@ -291,31 +295,44 @@ public static class FieldExtractor
                 {
                     foreach (var match in SafeMatches(pattern, source))
                     {
-                        var digits = NumberDigits(match.Groups[1].Value);
-                        if (digits.Length < 3 || Blocked(digits)) continue;
-                        return Clamp(digits, docType);
+                        var raw = match.Groups[1].Value;
+                        var clamped = Clamp(NumberDigits(raw), docType);
+                        if (!Acceptable(raw, clamped)) continue;
+                        return clamped;
                     }
                 }
             }
         }
 
-
         foreach (var source in new[] { block, text })
         {
             foreach (Match match in Regex.Matches(source, @"[А-ЯЁA-Z]{1,8}\s*[-–—]\s*([0-9ООЗ](?:[0-9ООЗ\s]{2,11}))"))
             {
-                var digits = NumberDigits(match.Groups[1].Value);
-                if (digits.Length >= 3 && !Blocked(digits)) return Clamp(digits, docType);
+                var raw = match.Groups[1].Value;
+                var clamped = Clamp(NumberDigits(raw), docType);
+                if (Acceptable(raw, clamped)) return clamped;
             }
         }
 
         foreach (Match match in Regex.Matches(block, @"(?:№|N\s?[0-9QqGgОо])\s*([0-9ООЗ](?:[0-9ООЗ\s]{2,11}))"))
         {
-            var digits = NumberDigits(match.Groups[1].Value);
-            if (digits.Length >= 3 && !Blocked(digits)) return Clamp(digits, docType);
+            var raw = match.Groups[1].Value;
+            var clamped = Clamp(NumberDigits(raw), docType);
+            if (Acceptable(raw, clamped)) return clamped;
+        }
+
+        foreach (Match match in Regex.Matches(block, @"(?:№|N\s?[0-9QqGgОо])\s*([0-9ООЗ](?:[0-9ООЗ\s]{2,11}))"))
+        {
+            var raw = match.Groups[1].Value;
+            var digits = NumberDigits(raw);
+            if (Acceptable(raw, digits)) return Clamp(digits, docType);
         }
 
         return "";
+
+        // Захват из одних букв (например, «ООО») номером не считается:
+        // нужна хотя бы одна настоящая цифра в исходном токене.
+        static bool matchHasDigit(string raw) => raw.Any(char.IsDigit);
     }
 
     private static string Clamp(string digits, string docType) =>
