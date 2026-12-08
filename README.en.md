@@ -40,6 +40,9 @@ There is no installer in the pilot. Releases 0.3.0–0.3.2 stay in history with 
 file names (`DocSorter-App-*.zip`, `DocSorter-Setup-*.exe`) — for testing use the latest
 release only.
 
+Current version: **0.3.3**. Older releases are marked “archive” and kept for history;
+the full list of changes is in [CHANGELOG.md](CHANGELOG.md).
+
 On the first run Windows may show SmartScreen: More info → Run anyway.
 
 ## Language

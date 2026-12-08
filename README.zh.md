@@ -36,6 +36,9 @@
 测试版不提供安装程序。0.3.0–0.3.2 作为历史版本保留，文件名不同
 （`DocSorter-App-*.zip`、`DocSorter-Setup-*.exe`）——测试请只使用最新发布版。
 
+当前版本：**0.3.3**。旧版本标记为“归档”并保留作历史；完整变更见
+[CHANGELOG.md](CHANGELOG.md)。
+
 首次运行时 Windows 可能显示 SmartScreen：更多信息 → 仍要运行。
 
 ## 界面语言
