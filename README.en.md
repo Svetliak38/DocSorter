@@ -28,14 +28,19 @@ builds sets, creates owner folders and an Excel registry. No cloud, no internet.
 
 ## Install
 
-Download the installer DocSorter-Setup-*.exe from [Releases](https://github.com/Svetliak38/DocSorter/releases/latest) — no unpacking needed. The portable ZIP is also available.
+The current version is **0.3.3** (pilot). The release contains one archive named
+`DocSorter-pilot-0.3.3-<build>-win-x64.zip`.
 
+1. Download it from the [latest release](https://github.com/Svetliak38/DocSorter/releases/latest).
+2. Unpack to any folder, for example `C:\DocSorter`.
+3. Run `DocSorter.exe`. No .NET installation is needed — everything is inside.
+4. `rules.yaml` sits next to the exe; no need to change it. The CLI is in the `cli` folder.
 
-1. Unpack the ZIP to `C:\DocSorter`.
-2. Optional: run `Доверять подписи.cmd` to trust the self-signed certificate.
-3. Run `DocSorter.exe`. If SmartScreen appears: More info → Run anyway.
-4. Choose an output folder **outside** Documents/Pictures/Desktop
-   (Windows blocks unsigned apps there): `C:\DocSorter\Result`.
+There is no installer in the pilot. Releases 0.3.0–0.3.2 stay in history with the old
+file names (`DocSorter-App-*.zip`, `DocSorter-Setup-*.exe`) — for testing use the latest
+release only.
+
+On the first run Windows may show SmartScreen: More info → Run anyway.
 
 ## Language
 

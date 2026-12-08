@@ -25,14 +25,18 @@
 
 ## 安装
 
-从 [Releases](https://github.com/Svetliak38/DocSorter/releases/latest) 下载安装程序 DocSorter-Setup-*.exe，无需手动解压；也提供便携版 ZIP。
+当前版本为 **0.3.3**（测试版）。发布页提供一个压缩包：
+`DocSorter-pilot-0.3.3-<构建>-win-x64.zip`。
 
+1. 从[最新发布页](https://github.com/Svetliak38/DocSorter/releases/latest)下载压缩包。
+2. 解压到任意目录，例如 `C:\DocSorter`。
+3. 运行 `DocSorter.exe`。无需安装 .NET，运行库已包含在内。
+4. `rules.yaml` 与 exe 同目录，无需修改；命令行工具在 `cli` 文件夹。
 
-1. 将 ZIP 解压到 `C:\DocSorter`。
-2. 可选：运行 `Доверять подписи.cmd` 信任自签名证书。
-3. 运行 `DocSorter.exe`。若出现 SmartScreen：更多信息 → 仍要运行。
-4. 输出文件夹请选择 **不在** “文档/图片/桌面” 下的目录（Windows 会阻止未签名程序写入）：
-   例如 `C:\DocSorter\Result`。
+测试版不提供安装程序。0.3.0–0.3.2 作为历史版本保留，文件名不同
+（`DocSorter-App-*.zip`、`DocSorter-Setup-*.exe`）——测试请只使用最新发布版。
+
+首次运行时 Windows 可能显示 SmartScreen：更多信息 → 仍要运行。
 
 ## 界面语言
 
