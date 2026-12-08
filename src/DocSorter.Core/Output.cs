@@ -6,7 +6,8 @@ using PdfSharp.Pdf.IO;
 
 namespace DocSorter.Core;
 
-/// <summary>Сборка выходного PDF из изображений страниц (A4, правильная ориентация).</summary>
+/// <summary>Сборка выходного PDF: страницы с текстовым слоем импортируются как есть,
+/// сканы — изображение A4 с невидимым слоем распознанных слов.</summary>
 public static class PdfMerger
 {
     private const double A4Width = 595.28;

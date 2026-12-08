@@ -67,7 +67,7 @@ not enabled — that decision waits for pilot feedback.
 - Windows 10/11 x64; OCR uses Windows OCR, so the language pack for the document language is required.
 - Text is preserved in the output PDF (searchable PDF): pages that already have a text
   layer are imported as is, and scans get an invisible layer built from recognized words,
-  so search and selection work in the output file. If the import or the layer fails, the
+  so search and selection work in the output file. If the page import or adding the text layer fails, the
   report shows “текстовый слой не сохранён: N стр.” (text layer not preserved).
 - Pairs are split by the “original waybill” marker; without the marker — two pages per pair,
   so a missing reverse side may shift the pairs.
