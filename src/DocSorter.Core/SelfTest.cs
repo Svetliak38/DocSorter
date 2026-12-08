@@ -65,6 +65,18 @@ public static class SelfTest
                 FieldExtractor.FindNumber("Счёт–фактура № 0000123 от 01.12.2026", "invoice", invoiceRule) == "0000123");
             Check("латинская O в номере счёта-фактуры",
                 FieldExtractor.FindNumber("Счёт-фактура № 000O0365 от 01.12.2026", "invoice", invoiceRule) == "00000365");
+
+            fullRules.Types.TryGetValue("smgs", out var smgsRule);
+            Check("СМГС: только номер вагона — номер отправки пустой",
+                FieldExtractor.FindNumber("Оригинал накладной 7 Вагон 12345678 8 Вагон предоставлен",
+                    "smgs", smgsRule, new[] { "12345678" }) == "");
+            Check("СМГС: после исключённого вагона берётся следующий кандидат",
+                FieldExtractor.FindNumber("7 Вагон 12345678 29 37981100", "smgs", smgsRule,
+                    new[] { "12345678" }) == "37981100");
+        }
+        else
+        {
+            Check("rules.yaml найден для проверок классификации и номеров", false);
         }
 
         // Имена

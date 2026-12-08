@@ -126,18 +126,27 @@ public static class FieldExtractor
 
         var inn = InnValidator.Find(text, sellerInn);
         var customer = FindCustomer(text, typeRule, inn);
-        var number = FindNumber(text, document.Type, typeRule);
+        // Номер вагона исключается из кандидатов ДО выбора номера отправки:
+        // если первым попался он, поиск продолжается, а не обрывается.
+        var wagon = FindWagon(text);
+        var excluded = new List<string>();
+        if (wagon.Length > 0) excluded.Add(wagon);
+        // Коды груза тоже восьмизначные и не должны становиться номером отправки.
+        foreach (var label in new[] { "ГНГ", "ЕТСНГ" })
+        {
+            foreach (Match code in Regex.Matches(text, label + @"\s*№?\s*(\d{6,8})",
+                         RegexOptions.IgnoreCase))
+            {
+                excluded.Add(code.Groups[1].Value);
+            }
+        }
+
+        var number = FindNumber(text, document.Type, typeRule,
+            document.Type == "smgs" && excluded.Count > 0 ? excluded : null);
         var date = FindDate(text, document.Type, typeRule);
 
         document.Fields["inn"] = inn;
         document.Fields["customer"] = customer;
-        // Восьмизначный запасной вариант не должен брать номер вагона:
-        // он извлекается отдельно, совпадение значит «это не отправка».
-        var wagon = FindWagon(text);
-        if (document.Type == "smgs" && number.Length == 8 &&
-            wagon.Length > 0 && number == wagon)
-            number = "";
-
         document.Fields["number"] = number;
         document.Fields["date"] = date;
         document.Fields["amount"] = FindAmount(text);
@@ -262,10 +271,13 @@ public static class FieldExtractor
         return digits.ToString();
     }
 
-    public static string FindNumber(string text, string docType, DocTypeRule? rule)
+    public static string FindNumber(string text, string docType, DocTypeRule? rule,
+        IReadOnlyCollection<string>? exclude = null)
     {
         text = NormalizeOcr(text);
         var block = docType.Length > 0 ? TitleBlock(text, docType) : text[..Math.Min(400, text.Length)];
+
+        bool Blocked(string digits) => exclude != null && exclude.Contains(digits);
 
         if (rule != null)
         {
@@ -273,27 +285,30 @@ public static class FieldExtractor
             {
                 foreach (var source in new[] { block, text })
                 {
-                    var match = SafeMatch(pattern, source);
-                    if (match == null) continue;
-                    var digits = NumberDigits(match.Groups[1].Value);
-                    if (digits.Length >= 3) return Clamp(digits, docType);
+                    foreach (var match in SafeMatches(pattern, source))
+                    {
+                        var digits = NumberDigits(match.Groups[1].Value);
+                        if (digits.Length < 3 || Blocked(digits)) continue;
+                        return Clamp(digits, docType);
+                    }
                 }
             }
         }
+
 
         foreach (var source in new[] { block, text })
         {
             foreach (Match match in Regex.Matches(source, @"[А-ЯЁA-Z]{1,8}\s*[-–—]\s*([0-9ООЗ](?:[0-9ООЗ\s]{2,11}))"))
             {
                 var digits = NumberDigits(match.Groups[1].Value);
-                if (digits.Length >= 3) return Clamp(digits, docType);
+                if (digits.Length >= 3 && !Blocked(digits)) return Clamp(digits, docType);
             }
         }
 
         foreach (Match match in Regex.Matches(block, @"(?:№|N\s?[0-9QqGgОо])\s*([0-9ООЗ](?:[0-9ООЗ\s]{2,11}))"))
         {
             var digits = NumberDigits(match.Groups[1].Value);
-            if (digits.Length >= 3) return Clamp(digits, docType);
+            if (digits.Length >= 3 && !Blocked(digits)) return Clamp(digits, docType);
         }
 
         return "";
@@ -417,6 +432,21 @@ public static class FieldExtractor
         return match.Success
             ? Regex.Replace(match.Groups[1].Value, @"\s+", "").Replace('.', ',')
             : "";
+    }
+
+    private static IEnumerable<Match> SafeMatches(string pattern, string text)
+    {
+        MatchCollection matches;
+        try
+        {
+            matches = Regex.Matches(text, pattern, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
+        }
+        catch (Exception)
+        {
+            yield break;
+        }
+
+        foreach (Match match in matches) yield return match;
     }
 
     private static Match? SafeMatch(string pattern, string text)
