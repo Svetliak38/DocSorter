@@ -12,6 +12,10 @@ public static class PageClassifier
     {
         if (string.IsNullOrWhiteSpace(text) || text.Trim().Length < 20) return "blank";
 
+        // Тире в заголовке: «Счёт–фактура» и «Счёт—фактура» — тот же тип документа.
+        text = text.Replace('\u2013', '-').Replace('\u2014', '-')
+                   .Replace('\u2010', '-').Replace('\u2011', '-');
+
         var bestType = "unknown";
         var bestScore = 0.0;
 
@@ -40,9 +44,13 @@ public static class PageClassifier
         var bestType = "unknown";
         var bestScore = 0.0;
 
+        // Тире в заголовке: «Счёт–фактура» и «Счёт—фактура» — тот же тип документа.
+        var text = page.Text.Replace('\u2013', '-').Replace('\u2014', '-')
+            .Replace('\u2010', '-').Replace('\u2011', '-');
+
         foreach (var (name, rule) in rules.Types)
         {
-            var score = rule.Detect.Where(d => d.Matches(page.Text)).Sum(d => d.Weight);
+            var score = rule.Detect.Where(d => d.Matches(text)).Sum(d => d.Weight);
             if (score >= rule.MinScore && score > bestScore)
             {
                 bestScore = score;

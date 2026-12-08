@@ -52,6 +52,20 @@ public static class SelfTest
             FieldExtractor.FindRealization("реализация услуг по договору") == "");
         Check("номер счёта-фактуры с ведущими нулями",
             FieldExtractor.FindNumber("Счёт-фактура № 00000365 от 26.12.2011", "invoice", null) == "00000365");
+        var rulesFile = FindRulesFile();
+        if (rulesFile != null)
+        {
+            var fullRules = RulesConfig.Load(rulesFile);
+            fullRules.Types.TryGetValue("invoice", out var invoiceRule);
+            Check("счёт-фактура с длинным тире распознаётся как счёт-фактура",
+                PageClassifier.ClassifyText(
+                    "Счёт—фактура № 0000124 от 01.12.2026 Покупатель ООО Ромашка ИНН 370254623379",
+                    fullRules.Types) == "invoice");
+            Check("номер счёта-фактуры с длинным тире",
+                FieldExtractor.FindNumber("Счёт–фактура № 0000123 от 01.12.2026", "invoice", invoiceRule) == "0000123");
+            Check("латинская O в номере счёта-фактуры",
+                FieldExtractor.FindNumber("Счёт-фактура № 000O0365 от 01.12.2026", "invoice", invoiceRule) == "00000365");
+        }
 
         // Имена
         var values = new Dictionary<string, string>
@@ -247,5 +261,19 @@ public static class SelfTest
         }
 
         return (passed, failed);
+    }
+
+    /// <summary>rules.yaml рядом с exe или выше по дереву (запуск из bin/Debug).</summary>
+    private static string? FindRulesFile()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var i = 0; i < 8 && directory != null; i++)
+        {
+            var candidate = Path.Combine(directory.FullName, "rules.yaml");
+            if (File.Exists(candidate)) return candidate;
+            directory = directory.Parent;
+        }
+
+        return null;
     }
 }

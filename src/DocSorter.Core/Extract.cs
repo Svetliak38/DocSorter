@@ -131,10 +131,17 @@ public static class FieldExtractor
 
         document.Fields["inn"] = inn;
         document.Fields["customer"] = customer;
+        // Восьмизначный запасной вариант не должен брать номер вагона:
+        // он извлекается отдельно, совпадение значит «это не отправка».
+        var wagon = FindWagon(text);
+        if (document.Type == "smgs" && number.Length == 8 &&
+            wagon.Length > 0 && number == wagon)
+            number = "";
+
         document.Fields["number"] = number;
         document.Fields["date"] = date;
         document.Fields["amount"] = FindAmount(text);
-        document.Fields["wagon"] = FindWagon(text);
+        document.Fields["wagon"] = wagon;
         var sourcePath = document.Pages.Count > 0 ? document.Pages[0].SourcePath : "";
         var overrideCode = document.Pages.Count > 0 ? document.Pages[0].ContainerOverride : "";
         var nameCode = ContainerValidator.FindInName(sourcePath);
