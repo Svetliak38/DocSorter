@@ -201,9 +201,24 @@ public sealed class Pipeline
                         fileHashes[page.SourcePath] = hash;
                     }
 
-                    var confirmation = ContainerConfirmations.Find(confirmations, hash, page.Index);
-                    if (confirmation == null) continue;
+                    var matches = ContainerConfirmations.FindAll(confirmations, hash, page.Index);
+                    if (matches.Count == 0) continue;
 
+                    var distinct = matches
+                        .Select(item => item.Container)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    if (distinct.Count > 1)
+                    {
+                        // Два разных подтверждения на одну страницу: выбор порядка строк
+                        // не должен решать, чей это собственник.
+                        document.Issues.Add(
+                            $"два разных подтверждения КТК для страницы {page.Index}: " +
+                            $"{string.Join(", ", distinct)} — не применено");
+                        continue;
+                    }
+
+                    var confirmation = matches[0];
                     if (!ContainerValidator.IsValid(confirmation.Container))
                     {
                         document.Issues.Add(
@@ -344,8 +359,14 @@ public sealed class Pipeline
                     if (confirmed.Length > 0)
                     {
                         var candidates = document.Field("container_candidates");
-                        notes.Add($"КТК подтверждён вручную: {confirmed}" +
-                                  (candidates.Length > 0 ? $" (кандидаты: {candidates})" : ""));
+                        var mark = $"КТК подтверждён вручную: {confirmed}" +
+                                   (candidates.Length > 0 ? $" (кандидаты: {candidates})" : "");
+                        var by = document.Field("confirmed_by");
+                        var at = document.Field("confirmed_at");
+                        if (by.Length > 0 || at.Length > 0)
+                            mark += $" — подтвердил: {(by.Length > 0 ? by : "не указан")}" +
+                                    $"{(at.Length > 0 ? ", " + at : "")}";
+                        notes.Add(mark);
                     }
 
                     document.Fields["owner"] = owner;
