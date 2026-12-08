@@ -143,6 +143,10 @@ public static class FieldExtractor
 
         var number = FindNumber(text, document.Type, typeRule,
             document.Type == "smgs" && excluded.Count > 0 ? excluded : null);
+        // Восьмизначный номер проверяем по месту на бланке: поле 29 — правый верх.
+        // Если слово с этим числом найдено вне зоны, это чужой реквизит.
+        if (document.Type == "smgs" && number.Length == 8 && !InDispatchZone(document, number))
+            number = "";
         var date = FindDate(text, document.Type, typeRule);
 
         document.Fields["inn"] = inn;
@@ -417,6 +421,31 @@ public static class FieldExtractor
         while (words.Count > 0 && JunkWords.Contains(words[0].ToLowerInvariant())) words.RemoveAt(0);
         if (words.Count is < 2 or > 4) return "";
         return string.Join(" ", words);
+    }
+
+    /// <summary>Число стоит в зоне поля 29 (правый верх бланка СМГС).</summary>
+    private static bool InDispatchZone(DocumentItem document, string number)
+    {
+        var digits = new string(number.Where(char.IsDigit).ToArray());
+        var found = false;
+
+        foreach (var page in document.Pages)
+        {
+            if (page.Words.Count == 0 || page.ImageWidth <= 0 || page.ImageHeight <= 0) continue;
+            foreach (var word in page.Words)
+            {
+                var wordDigits = new string(word.Text.Where(char.IsDigit).ToArray());
+                if (!wordDigits.Contains(digits)) continue;
+
+                found = true;
+                var centerX = (word.X + word.Width / 2) / page.ImageWidth;
+                var centerY = (word.Y + word.Height / 2) / page.ImageHeight;
+                if (centerX >= 0.6 && centerY <= 0.22) return true;
+            }
+        }
+
+        // Слово не найдено (номер разбит или текст из слоя) — координат нет, не мешаем.
+        return !found;
     }
 
     /// <summary>Номер вагона: 8 цифр рядом со словом «вагон».</summary>
