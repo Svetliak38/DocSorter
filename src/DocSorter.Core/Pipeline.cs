@@ -235,6 +235,7 @@ public sealed class Pipeline
                     // Подтверждение снимает неопределённость: конфликтные замечания
                     // уходят, решение попадает в отчёт отдельной отметкой.
                     document.Issues.RemoveAll(issue => issue == "номер контейнера не найден" ||
+                                                       issue == "контейнер не найден" ||
                                                        issue.StartsWith("КТК не подтверждён", StringComparison.Ordinal));
                     document.Fields["container_previous"] = previous;
                 }
