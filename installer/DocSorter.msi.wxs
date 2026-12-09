@@ -33,6 +33,7 @@
     <Feature Id="Main" Title="DocSorter" Level="1">
       <ComponentGroupRef Id="Payload" />
       <ComponentGroupRef Id="CliPayload" />
+      <ComponentGroupRef Id="CliPayload" />
       <ComponentRef Id="Shortcuts" />
     </Feature>
   </Package>

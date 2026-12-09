@@ -1,6 +1,6 @@
 # DocSorter (English)
 
-**Version 0.3.5** · Windows 10/11 x64 · offline · [download](https://github.com/Svetliak38/DocSorter/releases/latest)
+**Version 0.3.6** · Windows 10/11 x64 · offline · [download](https://github.com/Svetliak38/DocSorter/releases/latest)
 
 Русский: [README.md](README.md) · 中文: [README.zh.md](README.zh.md)
 
@@ -8,9 +8,9 @@
 
 | File | Size | Notes |
 |---|---:|---|
-| **[DocSorter-0.3.5.msi](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.5.msi)** | 54 MB | **recommended installer**, per-user, no admin rights |
-| [DocSorter-0.3.5-win-x64.zip](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.5-win-x64.zip) | 65 MB | portable folder |
-| [DocSorter-0.3.5-single.exe](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.5-single.exe) | 69 MB | single file |
+| **[DocSorter-0.3.6.msi](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.6.msi)** | 54 MB | **recommended installer**, per-user, no admin rights |
+| [DocSorter-0.3.6-win-x64.zip](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.6-win-x64.zip) | 65 MB | portable folder |
+| [DocSorter-0.3.6-single.exe](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.6-single.exe) | 69 MB | single file |
 
 All releases: https://github.com/Svetliak38/DocSorter/releases
 
