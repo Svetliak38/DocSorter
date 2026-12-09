@@ -35,12 +35,21 @@ dotnet publish src/DocSorter.App/DocSorter.App.csproj -c Release -r win-x64 ^
 Вариант «один файл» — те же ключи, но `IncludeNativeLibrariesForSelfExtract=true`
 и `EnableCompressionInSingleFile=true`; при первом запуске распаковывается в `%TEMP%`.
 
+CLI для общего ZIP и MSI собирается в подпапку того же пакета:
+
+```bat
+dotnet publish src/DocSorter.Cli/DocSorter.Cli.csproj -c Release -r win-x64 ^
+  --self-contained true -p:PublishSingleFile=true ^
+  -p:IncludeNativeLibrariesForSelfExtract=false ^
+  -p:DebugType=None -o dist/cli
+```
+
 ## Установщик MSI
 
 ```bat
 wix build installer/DocSorter.msi.wxs ^
-  -d SrcDir=<папка dist> -d Version=0.3.5 ^
-  -o DocSorter-0.3.5.msi
+  -d SrcDir=<папка dist> -d Version=0.3.6 ^
+  -o DocSorter-0.3.6.msi
 ```
 
 MSI ставит программу в `%LOCALAPPDATA%\Programs\DocSorter`, делает ярлыки на рабочем
@@ -49,8 +58,8 @@ MSI ставит программу в `%LOCALAPPDATA%\Programs\DocSorter`, де
 Проверка установки и удаления:
 
 ```bat
-msiexec /i DocSorter-0.3.5.msi /qn
-msiexec /x DocSorter-0.3.5.msi /qn
+msiexec /i DocSorter-0.3.6.msi /qn
+msiexec /x DocSorter-0.3.6.msi /qn
 ```
 
 ## Релиз

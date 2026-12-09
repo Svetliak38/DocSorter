@@ -18,6 +18,9 @@ internal sealed record Evidence(string Container, string Deal, string Type, stri
 internal sealed record Proposal(RegistryRow? Row, Evidence Evidence, string Status, string Reason)
 {
     public IReadOnlyList<RegistryRow> Candidates { get; init; } = [];
+    public string? ReadContainer { get; init; }
+    public int? FuzzyDistance { get; init; }
+    public bool IsDisplayOnly => FuzzyDistance.HasValue && (FuzzyDistance > 1 || Candidates.Count > 1);
 }
 
 internal static class Reconciliation
@@ -90,53 +93,37 @@ internal static class Reconciliation
                     "Номер в документе похож на дату — запись отклонена."));
                 continue;
             }
-            var cropMatch = item.CropCandidates.Count > 0 && !ContainerValidator.IsValid(container);
-            if (cropMatch)
-            {
-                container = SnapCrop(item.CropCandidates, rows.Select(row => NormalizeContainerKey(row.Container)));
-                if (container.Length > 0) item = item with { Container = container };
-            }
+            bool MatchesDeal(RegistryRow row) => deal.Length == 0 || NormalizeKey(row.Deal) == deal;
+            var candidates = registry[container].Where(MatchesDeal).ToArray();
+            int? fuzzyDistance = null;
+            var readContainer = item.Container;
 
-            var matchingRows = cropMatch
-                ? rows.Where(row => container.Length > 0 && NormalizeContainerKey(row.Container) == container)
-                : registry[container];
-            var candidates = matchingRows.Where(row => deal.Length == 0 || NormalizeKey(row.Deal) == deal).ToArray();
-            var fuzzyMatch = cropMatch;
-            if (!cropMatch && candidates.Length == 0)
+            if (candidates.Length == 0 && ContainerValidator.IsValid(container) && !registry.Contains(container))
             {
-                // OCR путает кириллицу и латиницу, теряет буквы. Если точного совпадения
-                // нет, ищем ближайший контейнер реестра: расстояние <= 2 и ровно один лучший.
-                var scored = rows
-                    .Where(row => deal.Length == 0 || NormalizeKey(row.Deal) == deal)
-                    .Select(row => new
-                    {
-                        Row = row,
-                        Distance = Levenshtein(container, NormalizeContainerKey(row.Container)),
-                    })
-                    .Where(pair => pair.Distance <= 2)
-                    .OrderBy(pair => pair.Distance)
-                    .ToList();
-                if (scored.Count > 0 && (scored.Count == 1 || scored[0].Distance < scored[1].Distance))
-                {
-                    candidates = [scored[0].Row];
-                    fuzzyMatch = true;
-                }
-            }
-            // При отсутствии исходного номера в реестре повторно читаем полосу.
-            // Для замены нужны независимая контрольная цифра и точное совпадение с реестром.
-            if (candidates.Length == 0 && ContainerValidator.IsValid(container) &&
-                !registry.Contains(container) && item.RetryCrop is { } retry)
-            {
-                var recovered = retry();
+                // Проверенное OCR точное совпадение приоритетнее приблизительной подстановки.
+                var recovered = item.RetryCrop?.Invoke() ?? "";
                 if (ContainerValidator.IsValid(recovered))
                 {
-                    var recoveredRows = registry[recovered]
-                        .Where(row => deal.Length == 0 || NormalizeKey(row.Deal) == deal).ToArray();
+                    var recoveredRows = registry[recovered].Where(MatchesDeal).ToArray();
                     if (recoveredRows.Length > 0)
                     {
                         container = recovered;
                         item = item with { Container = recovered };
                         candidates = recoveredRows;
+                    }
+                }
+
+                if (candidates.Length == 0)
+                {
+                    var scored = registry
+                        .Where(group => ContainerValidator.IsValid(group.Key) && group.Any(MatchesDeal))
+                        .Select(group => (Rows: group, Distance: Levenshtein(container, group.Key)))
+                        .Where(match => match.Distance <= 2)
+                        .OrderBy(match => match.Distance).Take(2).ToArray();
+                    if (scored.Length > 0 && (scored.Length == 1 || scored[0].Distance < scored[1].Distance))
+                    {
+                        candidates = scored[0].Rows.Where(MatchesDeal).ToArray();
+                        fuzzyDistance = scored[0].Distance;
                     }
                 }
             }
@@ -151,18 +138,28 @@ internal static class Reconciliation
                 result.Add(candidates.Length == 0
                     ? new Proposal(null, item, Unmatched, "Совпадение по указанным реквизитам не найдено.")
                     : new Proposal(null, item, Ambiguous, "Найдено несколько строк. Уточните адрес по документу.")
-                        { Candidates = candidates });
+                        { Candidates = candidates, FuzzyDistance = fuzzyDistance, ReadContainer = readContainer });
                 continue;
             }
             var row = candidates[0];
+            if (fuzzyDistance is int distance)
+            {
+                var reason = $"Подставлено из реестра по близости (расстояние: {distance}). В книге прочитанного контейнера нет. " +
+                    $"Прочитано: {readContainer}. Предложено: {row.Container}.";
+                if (distance > 1) reason += " Только для просмотра. Запись недоступна.";
+                else if (!string.IsNullOrWhiteSpace(row.Existing)) reason += " Ячейка уже заполнена.";
+                var status = distance > 1 || string.IsNullOrWhiteSpace(row.Existing)
+                    ? Review : row.Existing.Trim() == item.Number ? Unchanged : Conflict;
+                result.Add(new Proposal(row, item, status, reason)
+                    { FuzzyDistance = distance, ReadContainer = readContainer });
+                continue;
+            }
+
             // A container match alone is insufficient to identify the shipment, even when only one row is visible.
             if (row.Existing.Trim() == item.Number)
                 result.Add(new Proposal(row, item, Unchanged, "Этот номер уже указан в ячейке."));
             else if (!string.IsNullOrWhiteSpace(row.Existing))
                 result.Add(new Proposal(row, item, Conflict, "В ячейке уже указано другое значение."));
-            else if (fuzzyMatch)
-                result.Add(new Proposal(row, item, Review,
-                    "Контейнер распознан с ошибкой OCR — проверьте строку перед записью."));
             else
                 result.Add(deal.Length == 0
                     ? new Proposal(row, item, Review, "Совпадает только контейнер. Проверьте принадлежность к сделке.")
@@ -171,12 +168,13 @@ internal static class Reconciliation
 
         // Different documents targeting one shared registry cell cannot independently be approved.
         var claims = result.Select((proposal, index) => (proposal, index))
-            .Where(item => item.proposal.Row is not null).GroupBy(item => item.proposal.Row!.Address);
+            .Where(item => item.proposal.Row is not null && !item.proposal.IsDisplayOnly).GroupBy(item => item.proposal.Row!.Address);
         foreach (var group in claims)
         {
             if (group.Select(item => (item.proposal.Evidence.Type, item.proposal.Evidence.Number)).Distinct().Count() == 1)
             {
-                var canonical = group.OrderBy(item => item.proposal.Status == Proposed ? 0 : 1)
+                var canonical = group.OrderBy(item => item.proposal.FuzzyDistance ?? 0)
+                    .ThenBy(item => item.proposal.Status == Proposed ? 0 : 1)
                     .ThenBy(item => item.index).First();
                 foreach (var entry in group.Where(item => item.index != canonical.index))
                     result[entry.index] = entry.proposal with
@@ -271,20 +269,6 @@ internal static class Reconciliation
         var year = digits.Substring(4, 4);
         return year.StartsWith("19") || year.StartsWith("20");
     }
-
-    internal static string SnapCrop(IReadOnlyList<string> candidates, IEnumerable<string> registry)
-    {
-        if (candidates.Count == 0) return "";
-
-        var ranked = registry.Where(ContainerValidator.IsValid).Distinct(StringComparer.Ordinal)
-            .Select(code => (Code: code, Distance: candidates.Min(candidate => Levenshtein(candidate, code))))
-            .Where(item => item.Distance <= 2)
-            .OrderBy(item => item.Distance).Take(2).ToArray();
-        return ranked.Length == 1 || (ranked.Length == 2 && ranked[0].Distance < ranked[1].Distance)
-            ? ranked[0].Code
-            : "";
-    }
-
 
     private static int Levenshtein(string left, string right)
     {

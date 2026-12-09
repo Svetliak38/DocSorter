@@ -18,7 +18,9 @@
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
-        <Directory Id="INSTALLFOLDER" Name="DocSorter" />
+        <Directory Id="INSTALLFOLDER" Name="DocSorter">
+          <Directory Id="CLIFOLDER" Name="cli" />
+        </Directory>
       </Directory>
     </StandardDirectory>
 
@@ -30,11 +32,15 @@
 
     <Feature Id="Main" Title="DocSorter" Level="1">
       <ComponentGroupRef Id="Payload" />
+      <ComponentGroupRef Id="CliPayload" />
       <ComponentRef Id="Shortcuts" />
     </Feature>
   </Package>
 
   <Fragment>
+    <ComponentGroup Id="CliPayload" Directory="CLIFOLDER">
+      <Files Include="$(var.SrcDir)\cli\*" />
+    </ComponentGroup>
     <ComponentGroup Id="Payload" Directory="INSTALLFOLDER">
       <Files Include="$(var.SrcDir)\*" />
     </ComponentGroup>

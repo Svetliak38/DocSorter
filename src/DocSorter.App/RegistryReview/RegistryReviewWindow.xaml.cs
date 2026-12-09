@@ -191,15 +191,17 @@ internal sealed class ReviewItem : INotifyPropertyChanged
     public Candidate[] Choices { get; }
     public Candidate? Selected { get; private set; }
     private RegistryRow? Row => Selected?.Row ?? proposal.Row;
-    public string Container => proposal.Evidence.Container;
+    public string Container => proposal.ReadContainer ?? proposal.Evidence.Container;
+    public string RegistryContainer => Row?.Container ?? "";
     public string Deal => Row?.Deal ?? proposal.Evidence.Deal;
     public string Address => Row?.Address ?? "";
     public string Existing => Row?.Existing ?? "";
     public string Incoming => $"{proposal.Evidence.Type}: {proposal.Evidence.Number}";
     public string Source => proposal.Evidence.Source;
-    public string Reason => Selected is null ? proposal.Reason
+    public string Reason => proposal.IsDisplayOnly ? proposal.Reason
+        : Selected is null ? proposal.Reason
         : $"Выбрана ячейка {Address}. {(!CanApprove ? "В ячейке уже есть значение." : "Проверь документ и подтверди правку.")}";
-    public string Label => Selected is not null ? (CanApprove ? "Выбрано вручную" : "Ячейка занята") : proposal.Status switch
+    public string Label => proposal.IsDisplayOnly ? "Только просмотр" : Selected is not null ? (CanApprove ? "Выбрано вручную" : "Ячейка занята") : proposal.Status switch
     {
         Reconciliation.Proposed => "К подтверждению",
         Reconciliation.Review => "Проверь сделку",
@@ -210,7 +212,7 @@ internal sealed class ReviewItem : INotifyPropertyChanged
         Reconciliation.Duplicate => "Дубликат",
         _ => proposal.Status
     };
-    public bool CanApprove => Row is not null && string.IsNullOrEmpty(Row.Existing) &&
+    public bool CanApprove => !proposal.IsDisplayOnly && Row is not null && string.IsNullOrEmpty(Row.Existing) &&
         (Selected is not null || proposal.Status is Reconciliation.Proposed or Reconciliation.Review);
     public bool Approved
     {
@@ -231,7 +233,10 @@ internal sealed class ReviewItem : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
 
-    public CellEdit ToEdit() => new(Address, Existing, proposal.Evidence.Number,
-        $"{proposal.Evidence.Type}: {Source}");
+    public CellEdit ToEdit()
+    {
+        if (!CanApprove) throw new InvalidOperationException("Правка недоступна для записи.");
+        return new CellEdit(Address, Existing, proposal.Evidence.Number, $"{proposal.Evidence.Type}: {Source}");
+    }
 }
 

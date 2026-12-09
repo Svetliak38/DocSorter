@@ -112,7 +112,8 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Статус" Binding="{Binding Label}" Width="150" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="Контейнер" Binding="{Binding Container}" Width="125" IsReadOnly="True"/>
+                    <DataGridTextColumn Header="Прочитано" Binding="{Binding Container}" Width="125" IsReadOnly="True"/>
+                    <DataGridTextColumn Header="В реестре" Binding="{Binding RegistryContainer}" Width="125" IsReadOnly="True"/>
                     <DataGridTextColumn Header="Сделка" Binding="{Binding Deal}" Width="115" IsReadOnly="True"/>
                     <DataGridTextColumn Header="Ячейка" Binding="{Binding Address}" Width="80" IsReadOnly="True"/>
                     <DataGridTextColumn Header="В реестре" Binding="{Binding Existing}" Width="125" IsReadOnly="True"/>
