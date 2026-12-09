@@ -31,7 +31,7 @@ public sealed class OcrService
 
     public OcrService(OcrSettings settings, string cacheDir)
     {
-        _renderWidth = settings.RenderWidth > 0 ? settings.RenderWidth : 2550;
+        _renderWidth = settings.RenderWidth > 0 ? settings.RenderWidth : 3600;
         _cacheDir = cacheDir;
         Directory.CreateDirectory(_cacheDir);
 
@@ -515,3 +515,4 @@ public sealed class OcrService
         return Convert.ToHexString(sha.ComputeHash(stream)).ToLowerInvariant();
     }
 }
+

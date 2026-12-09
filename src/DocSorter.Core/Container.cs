@@ -44,7 +44,7 @@ public static class ContainerValidator
         ['І'] = 'I', ['Ї'] = 'I', ['Ј'] = 'J', ['Ѕ'] = 'S', ['И'] = 'U', ['Й'] = 'U',
         ['Г'] = 'G', ['Д'] = 'D', ['Л'] = 'L', ['П'] = 'N', ['Ф'] = 'F', ['Ц'] = 'C',
         ['З'] = '3', ['Ч'] = '4', ['Б'] = 'B', ['Э'] = 'E', ['Ю'] = 'I', ['Я'] = 'R',
-        ['Ш'] = 'W', ['Щ'] = 'W', ['Ж'] = 'X', ['Џ'] = 'U', ['Ы'] = 'Y', ['Ъ'] = 'b', ['Ь'] = 'b',
+        ['Ш'] = 'U', ['Щ'] = 'U', ['Ж'] = 'X', ['Џ'] = 'U', ['Ы'] = 'Y', ['Ъ'] = 'B', ['Ь'] = 'B',
     };
 
     public static bool IsValid(string code)
@@ -95,6 +95,16 @@ public static class ContainerValidator
             var fixedCode = Fix(item.Code);
             if (fixedCode != null) return fixedCode;
         }
+
+        // Ни один вариант не прошёл контрольную цифру. Если кандидат стоит рядом
+        // с «контейнер/КТК/45G1» (Score >= 2), отдаём его дальше: сверка с реестром
+        // по расстоянию Левенштейна решит, настоящий он или мусор.
+        var contextual = candidates
+            .Where(item => item.Score >= 2)
+            .OrderByDescending(item => item.Score)
+            .ThenByDescending(item => item.Count)
+            .FirstOrDefault();
+        if (contextual.Code != null) return contextual.Code;
 
         return "";
     }

@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Data;
 using DocSorter.Core;
+using DocSorter.App.RegistryReview;
 using Microsoft.Win32;
 
 namespace DocSorter.App;
@@ -456,6 +457,7 @@ public partial class MainWindow : Window
         _result = null;
         OpenFolderButton.IsEnabled = false;
         OpenRegistryButton.IsEnabled = false;
+        FillRegistryButton.IsEnabled = false;
         OpenReviewButton.IsEnabled = false;
         RunButton.IsEnabled = false;
         StopButton.IsEnabled = true;
@@ -583,6 +585,7 @@ public partial class MainWindow : Window
 
         OpenFolderButton.IsEnabled = Directory.Exists(result.OutputDir);
         OpenRegistryButton.IsEnabled = result.RegistryPath != null && File.Exists(result.RegistryPath);
+        FillRegistryButton.IsEnabled = RegistryBatch.From(result).Documents.Length > 0;
         OpenReviewButton.IsEnabled = result.ReviewPath != null && File.Exists(result.ReviewPath);
         Progress.Value = Progress.Maximum;
     }
@@ -638,6 +641,7 @@ public partial class MainWindow : Window
         _result = null;
         OpenFolderButton.IsEnabled = false;
         OpenRegistryButton.IsEnabled = false;
+        FillRegistryButton.IsEnabled = false;
         OpenReviewButton.IsEnabled = false;
         Progress.Value = 0;
         StatusText.Text = Localization.T("Готов к работе");
@@ -690,6 +694,16 @@ public partial class MainWindow : Window
     private void OpenReview_Click(object sender, RoutedEventArgs e)
     {
         if (_result?.ReviewPath is { } path && File.Exists(path)) OpenWithShell(path);
+    }
+
+    private void FillRegistry_Click(object sender, RoutedEventArgs e)
+    {
+        if (_result is null)
+            return;
+        var batch = RegistryBatch.From(_result);
+        if (batch.Documents.Length == 0)
+            return;
+        new RegistryReviewWindow(batch, CouBox.Text.Trim()) { Owner = this }.ShowDialog();
     }
 
     private void OpenRegistry_Click(object sender, RoutedEventArgs e)

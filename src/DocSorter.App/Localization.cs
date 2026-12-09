@@ -60,6 +60,7 @@ public static class Localization
         ["сортировка документов"] = ("document sorting", "文档分拣"),
         ["Открыть папку"] = ("Open folder", "打开文件夹"),
         ["Открыть реестр"] = ("Open registry", "打开登记表"),
+        ["Заполнить реестр"] = ("Fill registry", "填写登记表"),
         ["Открыть review.csv"] = ("Open review.csv", "打开 review.csv"),
         ["готово"] = ("done", "完成"),
         ["проверить"] = ("review", "检查"),
