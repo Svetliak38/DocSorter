@@ -17,7 +17,7 @@ All releases: https://github.com/Svetliak38/DocSorter/releases
 Offline Windows tool that sorts scanned PDFs: finds document type, extracts fields,
 builds sets, creates owner folders and an Excel registry. No cloud, no internet.
 
-## What's new in 0.3.4
+## What's new in 0.3.5
 
 - The СМГС dispatch number is chosen by the field 29 area: a foreign eight-digit number
   (wagon number, cargo code, invoice number) does not get into the file name.
@@ -38,8 +38,8 @@ builds sets, creates owner folders and an Excel registry. No cloud, no internet.
 
 ## Install
 
-The current version is **0.3.4** (pilot). The release contains one archive named
-`DocSorter-pilot-0.3.4-<build>-win-x64.zip`.
+The current version is **0.3.5** (pilot). The release contains one archive named
+`DocSorter-pilot-0.3.5-<build>-win-x64.zip`.
 
 1. Download it from the [latest release](https://github.com/Svetliak38/DocSorter/releases/latest).
 2. Unpack to any folder, for example `C:\DocSorter`.
@@ -50,7 +50,7 @@ There is no installer in the pilot. Releases 0.3.0–0.3.2 stay in history with 
 file names (`DocSorter-App-*.zip`, `DocSorter-Setup-*.exe`) — for testing use the latest
 release only.
 
-Current version: **0.3.4**. Older releases are marked “archive” and kept for history;
+Current version: **0.3.5**. Older releases are marked “archive” and kept for history;
 the full list of changes is in [CHANGELOG.md](CHANGELOG.md).
 
 On the first run Windows may show SmartScreen: More info → Run anyway.
