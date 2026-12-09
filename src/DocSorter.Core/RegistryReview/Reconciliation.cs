@@ -280,7 +280,7 @@ internal static class Reconciliation
         return builder.ToString();
     }
 
-    private static bool LooksLikeDate(string value)
+    internal static bool LooksLikeDate(string value)
     {
         var digits = new string(value.Where(char.IsDigit).ToArray());
         if (digits.Length != 8) return false;

@@ -40,6 +40,14 @@ public sealed class OcrSettings
     public int RenderWidth { get; init; } = 2550;
 }
 
+public sealed class VisionSettings
+{
+    public string Endpoint { get; init; } = "http://127.0.0.1:11434";
+    public List<string> Models { get; init; } = new();
+    public int MinAgreement { get; init; } = 2;
+    public List<int> Dpi { get; init; } = new() { 400, 600 };
+}
+
 public sealed class GroupingSettings
 {
     public string Key { get; init; } = "inn";
@@ -66,6 +74,8 @@ public sealed class RulesConfig
     public Dictionary<string, DocTypeRule> Types { get; init; } = new();
     public GroupingSettings Grouping { get; init; } = new();
     public NamingSettings Naming { get; init; } = new();
+    public VisionSettings Vision { get; init; } = new();
+    public Dictionary<string, List<string>> Anchors { get; init; } = new();
     public OutputSettings Output { get; init; } = new();
     public string SourcePath { get; init; } = "";
 
@@ -149,6 +159,27 @@ public sealed class RulesConfig
 
         if (types.Count == 0) throw new InvalidDataException("В rules.yaml нет типов документов (types)");
 
+        var visionDict = Dict("vision");
+        var vision = new VisionSettings
+        {
+            Endpoint = visionDict.TryGetValue("endpoint", out var endpoint)
+                ? endpoint?.ToString() ?? "http://127.0.0.1:11434"
+                : "http://127.0.0.1:11434",
+            Models = Strings(visionDict, "models"),
+            MinAgreement = visionDict.TryGetValue("min_agreement", out var agree) &&
+                           int.TryParse(agree?.ToString(), out var agreement) ? agreement : 2,
+            Dpi = Ints(visionDict, "dpi", new List<int> { 400, 600 }),
+        };
+
+        var anchors = new Dictionary<string, List<string>>();
+        foreach (var (typeName, value) in Dict("anchors"))
+        {
+            var list = new List<string>();
+            if (value is IList<object> items)
+                foreach (var item in items) list.Add(item?.ToString() ?? "");
+            anchors[typeName.ToString() ?? ""] = list;
+        }
+
         return new RulesConfig
         {
             SellerInn = Str("seller_inn"),
@@ -162,6 +193,8 @@ public sealed class RulesConfig
                     ? suf?.ToString() ?? "_неполный" : "_неполный",
             },
             Output = output,
+            Vision = vision,
+            Anchors = anchors,
             SourcePath = path,
         };
     }
@@ -170,4 +203,10 @@ public sealed class RulesConfig
         map.TryGetValue(key, out var value) && value is IList<object> list
             ? list.Select(x => x?.ToString() ?? "").Where(s => s.Length > 0).ToList()
             : new List<string>();
+
+    private static List<int> Ints(IDictionary<object, object> map, string key, List<int> fallback) =>
+        map.TryGetValue(key, out var value) && value is IList<object> list
+            ? list.Select(x => int.TryParse(x?.ToString(), out var number) ? number : 0)
+                  .Where(number => number > 0).ToList() is { Count: > 0 } parsed ? parsed : fallback
+            : fallback;
 }

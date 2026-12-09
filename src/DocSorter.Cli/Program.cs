@@ -120,7 +120,58 @@ if (argv.Contains("--registry-fill"))
             new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         File.WriteAllText(path, json);
 
-        Console.WriteLine($"документов: {fillResult.Items.Count}, к сверке: {batch.Documents.Length}, пропущено: {batch.Skipped}");
+        if (argv.Contains("--phase2"))
+    {
+        var phase2Rules = RulesConfig.Load(Option("--rules") ?? Pipeline.DefaultRulesPath());
+        if (phase2Rules.Vision.Models.Count == 0)
+            Console.WriteLine("Фаза 2: в rules.yaml нет vision.models — пропуск.");
+        else
+        {
+            var containerRows = rows
+                .GroupBy(row => row.Container.Trim().ToUpperInvariant())
+                .ToDictionary(group => group.Key, group => group.First().Address);
+            var phase2 = new List<object>();
+            int resolved = 0, mismatch = 0, unknown = 0;
+            foreach (var proposal in proposals.Where(item => (item.Status == Reconciliation.Unmatched || item.IsDisplayOnly)
+                                                       && !Reconciliation.LooksLikeDate(item.Evidence.Number)))
+            {
+                var file = (proposal.Evidence.Source ?? "").Split(',')[0].Trim();
+                var pdf = Path.Combine(fillInput, file);
+                var png = File.Exists(pdf) ? OcrService.RenderCropPng(pdf, 0, 0, 400) : Array.Empty<byte>();
+                var (code, agree, asked) = png.Length > 0
+                    ? VisionReader.Consensus(phase2Rules.Vision, png)
+                    : ("", 0, 0);
+                var valid = code.Length > 0 && ContainerValidator.IsValid(code);
+                var known = valid && containerRows.ContainsKey(code);
+                var status = known ? "resolved" : valid ? "data-mismatch" : "unknown";
+                if (known) resolved++;
+                else if (valid) mismatch++;
+                else unknown++;
+                phase2.Add(new
+                {
+                    source = proposal.Evidence.Source,
+                    number = proposal.Evidence.Number,
+                    readContainer = code,
+                    visionAgreement = agree,
+                    visionAsked = asked,
+                    status,
+                    suggestedAddress = known ? containerRows[code] : null,
+                    originalStatus = proposal.Status,
+                });
+            }
+            var phase2Path = Path.Combine(fillOut, "proposals-phase2.json");
+            File.WriteAllText(phase2Path, System.Text.Json.JsonSerializer.Serialize(phase2,
+                new System.Text.Json.JsonSerializerOptions
+                {
+                    WriteIndented = true,
+                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                }));
+            Console.WriteLine($"фаза 2: {phase2.Count}; resolved: {resolved}, data-mismatch: {mismatch}, unknown: {unknown}");
+            Console.WriteLine($"фаза 2 json: {phase2Path}");
+        }
+    }
+
+    Console.WriteLine($"документов: {fillResult.Items.Count}, к сверке: {batch.Documents.Length}, пропущено: {batch.Skipped}");
         Console.WriteLine($"строк реестра: {rows.Count}, лист: {sheet.Name}");
         foreach (var status in proposals.GroupBy(item => item.Status).OrderByDescending(group => group.Count()))
             Console.WriteLine($"  {status.Key}: {status.Count()}");

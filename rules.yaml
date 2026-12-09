@@ -12,6 +12,20 @@ ocr:
   render_width: 2550   # ширина рендера страницы, px
   max_angle_tries: true
 
+# Фаза 2: независимое чтение полосы несколькими моделями и якоря по типам документов
+anchors:
+  smgs: ["45G", "40G"]
+  konosament: []
+
+vision:
+  endpoint: http://127.0.0.1:11434
+  models:
+    - gemma4:12b
+    - qwen4:opencode-128k
+    - gemma3:12b
+  min_agreement: 2
+  dpi: [400, 600]
+
 types:
   act:
     title: "Акт"

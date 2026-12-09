@@ -370,6 +370,51 @@ public sealed class OcrService
         }
     }
 
+    /// <summary>Рендер полосы контейнера в PNG (серый) для независимого чтения моделями.</summary>
+    public static byte[] RenderCropPng(string pdfPath, int index, int angle, int dpi = 400)
+    {
+        using var reader = DocLib.Instance.GetDocReader(pdfPath, new PageDimensions(dpi / 72d));
+        using var page = reader.GetPageReader(index);
+        var (raw, width, height) = Rotate(page.GetImage(), page.GetPageWidth(), page.GetPageHeight(), angle);
+        var left = (int)Math.Floor(width * 0.05);
+        var top = (int)Math.Floor(height * 0.565);
+        var cropWidth = (int)Math.Ceiling(width * 0.50) - left;
+        var cropHeight = (int)Math.Ceiling(height * 0.665) - top;
+        if (cropWidth <= 0 || cropHeight <= 0) return Array.Empty<byte>();
+
+        const int padding = 30;
+        var scale = Math.Min(3d, 2048d / Math.Max(cropWidth, cropHeight));
+        var scaledWidth = (int)Math.Floor(cropWidth * scale);
+        var scaledHeight = (int)Math.Floor(cropHeight * scale);
+        var outputWidth = scaledWidth + 2 * padding;
+        var outputHeight = scaledHeight + 2 * padding;
+        var gray = new byte[outputWidth * outputHeight];
+        Array.Fill(gray, (byte)255);
+
+        var columns = LanczosWeights(cropWidth, scaledWidth, scale);
+        var rows = LanczosWeights(cropHeight, scaledHeight, scale);
+        var horizontal = new byte[cropHeight, scaledWidth];
+        for (var y = 0; y < cropHeight; y++)
+        for (var x = 0; x < scaledWidth; x++)
+        {
+            double value = 0;
+            foreach (var (position, weight) in columns[x])
+            {
+                var offset = ((top + y) * width + left + position) * 4;
+                value += weight * (299 * raw[offset + 2] + 587 * raw[offset + 1] + 114 * raw[offset]) / 1000;
+            }
+            horizontal[y, x] = GrayByte(value);
+        }
+        for (var y = 0; y < scaledHeight; y++)
+        for (var x = 0; x < scaledWidth; x++)
+        {
+            double value = 0;
+            foreach (var (position, weight) in rows[y]) value += weight * horizontal[position, x];
+            gray[(y + padding) * outputWidth + x + padding] = GrayByte(value);
+        }
+        return PngGray.Encode(gray, outputWidth, outputHeight);
+    }
+
     private static string RecognizeContainerCrop(OcrEngine engine, string pdfPath, int index, int angle)
     {
         try
