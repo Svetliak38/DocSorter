@@ -25,10 +25,11 @@ public partial class MainWindow : Window
     private readonly ICollectionView _resultsView;
     private CancellationTokenSource? _cancellation;
     private PipelineResult? _result;
+    private readonly string _dataDirectory;
     private readonly string _settingsPath;
+    private readonly string _logPath;
     private bool _ready;
     private bool _applying;
-    private readonly string _fallbackSettingsPath = "";
 
     public MainWindow()
     {
@@ -36,12 +37,19 @@ public partial class MainWindow : Window
         _resultsView = CollectionViewSource.GetDefaultView(_rows);
         ResultsGrid.ItemsSource = _resultsView;
 
-        _settingsPath = Path.Combine(AppContext.BaseDirectory, "settings.json");
-        _fallbackSettingsPath = string.IsNullOrWhiteSpace(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData))
-            ? _settingsPath
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "DocSorter", "settings.json");
+        var localAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        if (string.IsNullOrWhiteSpace(localAppData))
+            localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolderOption.DoNotVerify);
+        _dataDirectory = Path.Combine(localAppData, "DocSorter");
+        _settingsPath = Path.Combine(_dataDirectory, "settings.json");
+        _logPath = Path.Combine(_dataDirectory, "DocSorter.log");
+
+        MigrateLegacyFile(Path.Combine(AppContext.BaseDirectory, "DocSorter.log"), _logPath);
+        MigrateLegacyFile(Path.Combine(AppContext.BaseDirectory, "settings.json"), _settingsPath);
+        var roamingAppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        if (!string.IsNullOrWhiteSpace(roamingAppData))
+            MigrateLegacyFile(Path.Combine(roamingAppData, "DocSorter", "settings.json"), _settingsPath);
         LoadSettings();
         ApplySkin(SkinCodes[Math.Clamp(ThemeBox.SelectedIndex, 0, SkinCodes.Length - 1)]);
         WriteLog($"startup: theme index={ThemeBox.SelectedIndex}, item={(ThemeBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content}, lang={Localization.LanguageCode}");
@@ -49,6 +57,7 @@ public partial class MainWindow : Window
         ApplyLocalization();
         _ready = true;
         UpdateComboTexts();
+        if (!File.Exists(_settingsPath)) SaveSettings();
         Loaded += (_, _) =>
         {
             ApplyLocalization();
@@ -223,12 +232,9 @@ public partial class MainWindow : Window
     {
         try
         {
-            var path = File.Exists(_settingsPath) ? _settingsPath
-                : File.Exists(_fallbackSettingsPath) ? _fallbackSettingsPath
-                : null;
-            if (path == null) return;
+            if (!File.Exists(_settingsPath)) return;
 
-            var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path));
+            var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(_settingsPath));
             if (settings == null) return;
 
             InputBox.Text = settings.Input ?? "";
@@ -261,21 +267,34 @@ public partial class MainWindow : Window
 
         try
         {
+            Directory.CreateDirectory(_dataDirectory);
             File.WriteAllText(_settingsPath, json);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(_fallbackSettingsPath)!);
-                File.WriteAllText(_fallbackSettingsPath, json);
-            }
-            catch
-            {
-                // настройки не критичны
-            }
+            WriteLog($"settings save failed: {exception.Message}");
         }
     }
+
+    private void MigrateLegacyFile(string source, string destination)
+    {
+        if (File.Exists(destination) || !File.Exists(source)) return;
+
+        try
+        {
+            Directory.CreateDirectory(_dataDirectory);
+            File.Copy(source, destination, overwrite: false);
+        }
+        catch (IOException)
+        {
+            // Старый файл остаётся на месте, даже если его не удалось прочитать.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Программа может работать без сохранения настроек и журнала.
+        }
+    }
+
 
     private void PickInput_Click(object sender, RoutedEventArgs e)
     {
@@ -665,10 +684,11 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Открывает папку или файл через проводник; ошибки показывает, а не глотает.</summary>
-    private void OpenWithShell(string path)
+    private void OpenWithShell(string path, bool createDirectory = false)
     {
         try
         {
+            if (createDirectory) Directory.CreateDirectory(path);
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
         }
         catch (Exception exception)
@@ -680,11 +700,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OpenDataFolder_Click(object sender, RoutedEventArgs e) =>
+        OpenWithShell(_dataDirectory, createDirectory: true);
+
     private void WriteLog(string message)
     {
         try
         {
-            File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "DocSorter.log"),
+            Directory.CreateDirectory(_dataDirectory);
+            File.AppendAllText(_logPath,
                 $"{DateTime.Now:dd.MM.yyyy HH:mm:ss}  {message}{Environment.NewLine}");
         }
         catch

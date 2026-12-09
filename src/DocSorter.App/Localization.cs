@@ -58,6 +58,7 @@ public static class Localization
         ["Очистить"] = ("Clear", "清除"),
         ["Проверить обновления"] = ("Check for updates", "检查更新"),
         ["сортировка документов"] = ("document sorting", "文档分拣"),
+        ["Открыть папку данных"] = ("Open data folder", "打开数据文件夹"),
         ["Открыть папку"] = ("Open folder", "打开文件夹"),
         ["Открыть реестр"] = ("Open registry", "打开登记表"),
         ["Заполнить реестр"] = ("Fill registry", "填写登记表"),
