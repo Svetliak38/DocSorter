@@ -94,9 +94,29 @@ internal static class Reconciliation
                 continue;
             }
             bool MatchesDeal(RegistryRow row) => deal.Length == 0 || NormalizeKey(row.Deal) == deal;
-            var candidates = registry[container].Where(MatchesDeal).ToArray();
             int? fuzzyDistance = null;
             var readContainer = item.Container;
+            var candidates = registry[container].Where(MatchesDeal).ToArray();
+
+            // Если основной OCR не дал валидного контейнера, подставляем кандидата полосы.
+            // Без этой ветки документы с пустым readContainer уходили в Unmatched.
+            if (candidates.Length == 0 && (container.Length == 0 || !ContainerValidator.IsValid(container))
+                && item.CropCandidates.Count > 0)
+            {
+                var snapped = SnapCrop(item.CropCandidates, registry.Select(group => group.Key));
+                if (snapped.Length > 0)
+                {
+                    var cropDistance = item.CropCandidates.Min(candidate => Levenshtein(candidate, snapped));
+                    var snappedRows = registry[snapped].Where(MatchesDeal).ToArray();
+                    if (snappedRows.Length > 0)
+                    {
+                        container = snapped;
+                        item = item with { Container = snapped };
+                        candidates = snappedRows;
+                        fuzzyDistance = cropDistance;
+                    }
+                }
+            }
 
             if (candidates.Length == 0 && ContainerValidator.IsValid(container) && !registry.Contains(container))
             {
@@ -145,7 +165,7 @@ internal static class Reconciliation
             if (fuzzyDistance is int distance)
             {
                 var reason = $"Подставлено из реестра по близости (расстояние: {distance}). В книге прочитанного контейнера нет. " +
-                    $"Прочитано: {readContainer}. Предложено: {row.Container}.";
+                    $"Прочитано: {(readContainer.Length == 0 ? "—" : readContainer)}. Предложено: {row.Container}.";
                 if (distance > 1) reason += " Только для просмотра. Запись недоступна.";
                 else if (!string.IsNullOrWhiteSpace(row.Existing)) reason += " Ячейка уже заполнена.";
                 var status = distance > 1 || string.IsNullOrWhiteSpace(row.Existing)
@@ -268,6 +288,19 @@ internal static class Reconciliation
         if (!int.TryParse(digits.Substring(2, 2), out var month) || month is < 1 or > 12) return false;
         var year = digits.Substring(4, 4);
         return year.StartsWith("19") || year.StartsWith("20");
+    }
+
+    internal static string SnapCrop(IReadOnlyList<string> candidates, IEnumerable<string> registry)
+    {
+        if (candidates.Count == 0) return "";
+
+        var ranked = registry.Where(ContainerValidator.IsValid).Distinct(StringComparer.Ordinal)
+            .Select(code => (Code: code, Distance: candidates.Min(candidate => Levenshtein(candidate, code))))
+            .Where(item => item.Distance <= 2)
+            .OrderBy(item => item.Distance).Take(2).ToArray();
+        return ranked.Length == 1 || (ranked.Length == 2 && ranked[0].Distance < ranked[1].Distance)
+            ? ranked[0].Code
+            : "";
     }
 
     private static int Levenshtein(string left, string right)

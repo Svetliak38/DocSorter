@@ -105,8 +105,13 @@ if (argv.Contains("--registry-fill"))
         var json = System.Text.Json.JsonSerializer.Serialize(
             proposals.Select(item => new
             {
-                address = item.Row?.Address,
+                address = item.IsDisplayOnly ? null : item.Row?.Address,
                 container = item.Evidence.Container,
+                readContainer = item.ReadContainer ?? item.Evidence.Container,
+                registryContainer = item.Row?.Container,
+                fuzzyDistance = item.FuzzyDistance,
+                displayOnly = item.IsDisplayOnly,
+                suggestedAddress = item.IsDisplayOnly ? item.Row?.Address : null,
                 number = item.Evidence.Number,
                 status = item.Status,
                 reason = item.Reason,
