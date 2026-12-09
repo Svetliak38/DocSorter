@@ -21,6 +21,7 @@ public sealed class OcrService
     };
 
     private readonly OcrEngine? _engine;
+    private readonly OcrEngine? _containerEngine;
     private readonly InvalidOperationException? _engineError;
     private readonly List<OcrEngine> _extraEngines = new();
     private readonly int _renderWidth;
@@ -51,8 +52,6 @@ public sealed class OcrService
                 exception);
         }
 
-        if (_engine == null) return;
-
         foreach (var tag in new[] { "en-US", "zh-Hans" })
         {
             try
@@ -60,8 +59,11 @@ public sealed class OcrService
                 var extraLanguage = new Language(tag);
                 if (!OcrEngine.IsLanguageSupported(extraLanguage)) continue;
 
-                var extra = OcrEngine.TryCreateFromLanguage(extraLanguage);
-                if (extra != null && extra.RecognizerLanguage.LanguageTag != _engine.RecognizerLanguage.LanguageTag)
+                var extra = _engine?.RecognizerLanguage.LanguageTag == tag
+                    ? _engine
+                    : OcrEngine.TryCreateFromLanguage(extraLanguage);
+                if (tag == "en-US") _containerEngine = extra;
+                if (_engine != null && extra != null && extra != _engine)
                     _extraEngines.Add(extra);
             }
             catch (Exception)
@@ -158,12 +160,6 @@ public sealed class OcrService
                         {
                             foreach (var line in body[..marker].Split('\n'))
                             {
-                                if (line.StartsWith("CONTAINER=", StringComparison.Ordinal))
-                                {
-                                    pageRef.ContainerOverride = line["CONTAINER=".Length..];
-                                    continue;
-                                }
-
                                 var parts = line.Split('\t');
                                 if (parts.Length != 6 || parts[0] != "W") continue;
                                 if (!double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var x)) continue;
@@ -229,31 +225,12 @@ public sealed class OcrService
             pageRef.ImageWidth = bestWidth;
             pageRef.ImageHeight = bestHeight;
 
-            // Контейнер на СМГС часто мелкий: если строка контейнера в тексте есть,
-            // а номер не сложился — пробуем распознать страницу крупнее.
-            if (pageRef.Text.Length > 80 &&
-                (pageRef.Text.Contains("45G", StringComparison.OrdinalIgnoreCase) ||
-                 pageRef.Text.Contains("накладн", StringComparison.OrdinalIgnoreCase) ||
-                 pageRef.Text.Contains("онтейнер", StringComparison.OrdinalIgnoreCase)) &&
-                ContainerValidator.FindInText(pageRef.Text).Length == 0)
-            {
-                var larger = RecognizeLarger(pdfPath, index, pageRef.Angle, actualWidth, actualHeight);
-                if (larger != null)
-                {
-                    // Текст и слова первого прохода не трогаем: повторный OCR нужен
-                    // только для КТК, иначе поиск в выходном PDF теряет координаты.
-                    var recovered = ContainerValidator.FindInText(larger);
-                    if (recovered.Length > 0) pageRef.ContainerOverride = recovered;
-                }
-            }
-
             if (needsOcr)
             {
                 try
                 {
                     var cache = new StringBuilder();
                     cache.Append("ANGLE=").Append(pageRef.Angle).Append('\n');
-                    if (pageRef.ContainerOverride.Length > 0) cache.Append("CONTAINER=").Append(pageRef.ContainerOverride).Append('\n');
                     foreach (var word in pageRef.Words)
                     {
                         cache.Append("W\t").Append(word.Text.Replace('\t', ' ')).Append('\t')
@@ -281,6 +258,16 @@ public sealed class OcrService
                     if (extraText.Length > 10)
                         pageRef.Text = pageRef.Text.Length == 0 ? extraText : pageRef.Text + "\n" + extraText;
                 }
+            }
+
+            if (_containerEngine != null && !ContainerValidator.IsValid(ContainerValidator.FindInText(pageRef.Text)))
+            {
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                var cropText = RecognizeContainerCrop(_containerEngine, pdfPath, index, pageRef.Angle);
+                var (code, candidates) = ContainerValidator.ParseCrop(cropText);
+                pageRef.ContainerOverride = code;
+                pageRef.ContainerCropCandidates = candidates;
+                log?.Report($"Резервный OCR контейнера, стр. {pageNumber}: {timer.ElapsedMilliseconds} мс");
             }
 
             pageRef.HasStamp = DetectStamp(bestImage, bestWidth, bestHeight);
@@ -368,28 +355,102 @@ public sealed class OcrService
         }
     }
 
-    /// <summary>Повторное распознавание страницы крупнее: мелкий номер контейнера.</summary>
-    private string? RecognizeLarger(string pdfPath, int index, int angle, int width, int height)
+    public static string RetryContainerCrop(PageRef page)
     {
         try
         {
-            const double scale = 1.7;
-            var w = (int)Math.Round(width * scale);
-            var h = (int)Math.Round(height * scale);
-            var dimensions = w <= h ? new PageDimensions(w, h) : new PageDimensions(h, w);
-
-            using var reader = DocLib.Instance.GetDocReader(pdfPath, dimensions);
-            using var pageReader = reader.GetPageReader(index);
-            var raw = pageReader.GetImage();
-            var (rotated, rw, rh) = Rotate(raw, pageReader.GetPageWidth(), pageReader.GetPageHeight(), angle);
-            var (text, _) = RecognizeWithWords(rotated, rw, rh);
-            return text;
+            var engine = OcrEngine.TryCreateFromLanguage(new Language("en-US"));
+            if (engine == null) return "";
+            return ContainerValidator.ParseCrop(
+                RecognizeContainerCrop(engine, page.SourcePath, page.Index - 1, page.Angle)).Code;
         }
         catch (Exception)
         {
-            return null;
+            return "";
         }
     }
+
+    private static string RecognizeContainerCrop(OcrEngine engine, string pdfPath, int index, int angle)
+    {
+        try
+        {
+            using var reader = DocLib.Instance.GetDocReader(pdfPath, new PageDimensions(400d / 72));
+            using var page = reader.GetPageReader(index);
+            var (raw, width, height) = Rotate(page.GetImage(), page.GetPageWidth(), page.GetPageHeight(), angle);
+            var left = (int)Math.Floor(width * 0.05);
+            var top = (int)Math.Floor(height * 0.565);
+            var cropWidth = (int)Math.Ceiling(width * 0.50) - left;
+            var cropHeight = (int)Math.Ceiling(height * 0.665) - top;
+            if (cropWidth <= 0 || cropHeight <= 0) return "";
+
+            const int padding = 30;
+            var scale = Math.Min(3d, (OcrEngine.MaxImageDimension - 2d * padding) / Math.Max(cropWidth, cropHeight));
+            if (scale <= 0) return "";
+            var scaledWidth = (int)Math.Floor(cropWidth * scale);
+            var scaledHeight = (int)Math.Floor(cropHeight * scale);
+            var outputWidth = scaledWidth + 2 * padding;
+            var outputHeight = scaledHeight + 2 * padding;
+            var output = new byte[outputWidth * outputHeight * 4];
+            Array.Fill(output, (byte)255);
+
+            var columns = LanczosWeights(cropWidth, scaledWidth, scale);
+            var rows = LanczosWeights(cropHeight, scaledHeight, scale);
+            var horizontal = new byte[cropHeight, scaledWidth];
+            for (var y = 0; y < cropHeight; y++)
+            for (var x = 0; x < scaledWidth; x++)
+            {
+                double gray = 0;
+                foreach (var (position, weight) in columns[x])
+                {
+                    var offset = ((top + y) * width + left + position) * 4;
+                    gray += weight * (299 * raw[offset + 2] + 587 * raw[offset + 1] + 114 * raw[offset]) / 1000;
+                }
+                horizontal[y, x] = GrayByte(gray);
+            }
+            for (var y = 0; y < scaledHeight; y++)
+            for (var x = 0; x < scaledWidth; x++)
+            {
+                double gray = 0;
+                foreach (var (position, weight) in rows[y])
+                    gray += weight * horizontal[position, x];
+                var offset = ((y + padding) * outputWidth + x + padding) * 4;
+                output[offset] = output[offset + 1] = output[offset + 2] = GrayByte(gray);
+            }
+            return Recognize(engine, output, outputWidth, outputHeight);
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+    }
+
+    private static byte GrayByte(double value) => (byte)Math.Clamp(Math.Round(value), 0, 255);
+
+    private static (int Position, double Weight)[][] LanczosWeights(int length, int scaledLength, double scale)
+    {
+        var table = new (int, double)[scaledLength][];
+        for (var output = 0; output < scaledLength; output++)
+        {
+            var center = (output + 0.5) / scale - 0.5;
+            var first = Math.Max(0, (int)Math.Ceiling(center - 3));
+            var last = Math.Min(length - 1, (int)Math.Floor(center + 3));
+            var samples = new (int Position, double Weight)[last - first + 1];
+            double total = 0;
+            for (var position = first; position <= last; position++)
+            {
+                var distance = (center - position) * Math.PI;
+                var weight = distance == 0 ? 1 :
+                    Math.Sin(distance) * Math.Sin(distance / 3) / (distance * distance / 3);
+                samples[position - first] = (position, weight);
+                total += weight;
+            }
+            for (var i = 0; i < samples.Length; i++)
+                samples[i].Weight /= total;
+            table[output] = samples;
+        }
+        return table;
+    }
+
 
     private static bool HasCyrillic(string text) =>
         text.Any(ch => ch is >= 'А' and <= 'я');

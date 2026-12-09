@@ -1,4 +1,5 @@
 using System.IO;
+using DocSorter.Core;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -10,7 +11,11 @@ namespace DocSorter.App.RegistryReview;
 
 internal sealed record RegistrySheet(string Name, string Part);
 internal sealed record RegistryRow(string Address, string Container, string Deal, string Existing);
-internal sealed record Evidence(string Container, string Deal, string Type, string Number, string Source);
+internal sealed record Evidence(string Container, string Deal, string Type, string Number, string Source)
+{
+    public IReadOnlyList<string> CropCandidates { get; init; } = [];
+    internal Func<string>? RetryCrop { get; init; }
+}
 internal sealed record Proposal(RegistryRow? Row, Evidence Evidence, string Status, string Reason)
 {
     public IReadOnlyList<RegistryRow> Candidates { get; init; } = [];
@@ -72,11 +77,12 @@ internal static class Reconciliation
 
     public static IReadOnlyList<Proposal> Match(IReadOnlyList<RegistryRow> rows, IReadOnlyList<Evidence> evidence)
     {
-        var registry = rows.ToLookup(row => NormalizeKey(row.Container), StringComparer.Ordinal);
+        var registry = rows.ToLookup(row => NormalizeContainerKey(row.Container), StringComparer.Ordinal);
         var seen = new HashSet<(string Container, string Deal, string Type, string Number)>();
         var result = new List<Proposal>(evidence.Count);
-        foreach (var item in evidence)
+        foreach (var source in evidence)
         {
+            var item = source;
             var container = NormalizeContainerKey(item.Container);
             var deal = NormalizeKey(item.Deal);
             if (LooksLikeDate(item.Number))
@@ -85,15 +91,19 @@ internal static class Reconciliation
                     "Номер в документе похож на дату — запись отклонена."));
                 continue;
             }
-            if (!seen.Add((container, deal, item.Type, item.Number)))
+            var cropMatch = item.CropCandidates.Count > 0 && !ContainerValidator.IsValid(container);
+            if (cropMatch)
             {
-                result.Add(new Proposal(null, item, Duplicate, "Документ с теми же реквизитами уже обработан."));
-                continue;
+                container = SnapCrop(item.CropCandidates, rows.Select(row => NormalizeContainerKey(row.Container)));
+                if (container.Length > 0) item = item with { Container = container };
             }
-            var candidates = registry[container]
-                .Where(row => deal.Length == 0 || NormalizeKey(row.Deal) == deal).ToArray();
-            var fuzzyMatch = false;
-            if (candidates.Length == 0)
+
+            var matchingRows = cropMatch
+                ? rows.Where(row => container.Length > 0 && NormalizeContainerKey(row.Container) == container)
+                : registry[container];
+            var candidates = matchingRows.Where(row => deal.Length == 0 || NormalizeKey(row.Deal) == deal).ToArray();
+            var fuzzyMatch = cropMatch;
+            if (!cropMatch && candidates.Length == 0)
             {
                 // OCR путает кириллицу и латиницу, теряет буквы. Если точного совпадения
                 // нет, ищем ближайший контейнер реестра: расстояние <= 2 и ровно один лучший.
@@ -112,6 +122,30 @@ internal static class Reconciliation
                     candidates = [scored[0].Row];
                     fuzzyMatch = true;
                 }
+            }
+            // При отсутствии исходного номера в реестре повторно читаем полосу.
+            // Для замены нужны независимая контрольная цифра и точное совпадение с реестром.
+            if (candidates.Length == 0 && ContainerValidator.IsValid(container) &&
+                !registry.Contains(container) && item.RetryCrop is { } retry)
+            {
+                var recovered = retry();
+                if (ContainerValidator.IsValid(recovered))
+                {
+                    var recoveredRows = registry[recovered]
+                        .Where(row => deal.Length == 0 || NormalizeKey(row.Deal) == deal).ToArray();
+                    if (recoveredRows.Length > 0)
+                    {
+                        container = recovered;
+                        item = item with { Container = recovered };
+                        candidates = recoveredRows;
+                    }
+                }
+            }
+
+            if (container.Length > 0 && !seen.Add((container, deal, item.Type, item.Number)))
+            {
+                result.Add(new Proposal(null, item, Duplicate, "Документ с теми же реквизитами уже обработан."));
+                continue;
             }
             if (candidates.Length != 1)
             {
@@ -238,6 +272,20 @@ internal static class Reconciliation
         var year = digits.Substring(4, 4);
         return year.StartsWith("19") || year.StartsWith("20");
     }
+
+    internal static string SnapCrop(IReadOnlyList<string> candidates, IEnumerable<string> registry)
+    {
+        if (candidates.Count == 0) return "";
+
+        var ranked = registry.Where(ContainerValidator.IsValid).Distinct(StringComparer.Ordinal)
+            .Select(code => (Code: code, Distance: candidates.Min(candidate => Levenshtein(candidate, code))))
+            .Where(item => item.Distance <= 2)
+            .OrderBy(item => item.Distance).Take(2).ToArray();
+        return ranked.Length == 1 || (ranked.Length == 2 && ranked[0].Distance < ranked[1].Distance)
+            ? ranked[0].Code
+            : "";
+    }
+
 
     private static int Levenshtein(string left, string right)
     {

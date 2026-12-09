@@ -161,8 +161,9 @@ public static class FieldExtractor
         var textCode = ContainerValidator.FindInText(text);
 
         // Подтверждение принадлежности: текст документа, затем повторный OCR.
-        var confirmedCode = textCode.Length > 0 ? textCode : overrideCode;
-        var containerSource = textCode.Length > 0 ? "текст" : overrideCode.Length > 0 ? "повторный OCR" : "";
+        var useTextCode = ContainerValidator.IsValid(textCode) || overrideCode.Length == 0;
+        var confirmedCode = useTextCode ? textCode : overrideCode;
+        var containerSource = useTextCode && textCode.Length > 0 ? "текст" : overrideCode.Length > 0 ? "повторный OCR" : "";
 
         string? containerConflict = null;
         string container;
@@ -282,6 +283,9 @@ public static class FieldExtractor
         IReadOnlyCollection<string>? exclude = null, Func<string, bool>? accept = null)
     {
         text = NormalizeOcr(text);
+        // В СМГС может быть номер декларации: код таможни / дата / порядковый номер.
+        if (docType == "smgs")
+            text = Regex.Replace(text, @"(?<![0-9])[0-9]{8}[^\S\r\n]*/[^\S\r\n]*[0-9]{6}[^\S\r\n]*/[^\S\r\n]*[0-9]{7}(?![0-9])", " ");
         var block = docType.Length > 0 ? TitleBlock(text, docType) : text[..Math.Min(400, text.Length)];
         bool Blocked(string digits) => exclude != null && exclude.Contains(digits);
         bool Acceptable(string raw, string digits) =>

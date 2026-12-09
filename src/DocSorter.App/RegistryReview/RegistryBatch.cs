@@ -24,19 +24,25 @@ internal sealed record RegistryBatch(Evidence[] Documents, int Skipped)
 
             var container = document.Field("container").Trim();
             var number = document.Field("number").Trim();
-            if (item.Status is ItemStatus.Duplicate or ItemStatus.Error ||
-                !string.IsNullOrEmpty(document.DuplicateOf) || container.Length == 0 || number.Length == 0)
+            var page = document.Pages.FirstOrDefault();
+            var cropCandidates = page?.ContainerCropCandidates ?? [];
+            // Дубли не выбрасываем: сверка сама пометит их Duplicate, а не запишет.
+            if (item.Status is ItemStatus.Error ||
+                (container.Length == 0 && cropCandidates.Count == 0) || number.Length == 0)
             {
                 skipped++;
                 continue;
             }
 
-            var page = document.Pages.FirstOrDefault();
             var source = page is null
                 ? item.FileName
                 : $"{Path.GetFileName(page.SourcePath)}, стр. {page.Index}";
             // У результата распознавания нет подтверждённого общего идентификатора сделки.
-            documents.Add(new Evidence(container, "", type, number, source));
+            documents.Add(new Evidence(container, "", type, number, source)
+            {
+                CropCandidates = cropCandidates,
+                RetryCrop = page is null ? null : () => OcrService.RetryContainerCrop(page),
+            });
         }
         return new RegistryBatch([.. documents], skipped);
     }

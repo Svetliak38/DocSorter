@@ -33,6 +33,8 @@ public sealed class PageRef
     /// <summary>КТК, восстановленный повторным OCR; отдельно от текста страницы.</summary>
     public string ContainerOverride { get; set; } = "";
 
+    public IReadOnlyList<string> ContainerCropCandidates { get; set; } = [];
+
     public bool IsBlank => Text.Trim().Length < 20;
 }
 

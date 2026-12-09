@@ -127,6 +127,48 @@ public static class ContainerValidator
         return "";
     }
 
+    internal static (string Code, string[] Candidates) ParseCrop(string raw)
+    {
+        var text = Normalize(raw);
+        // OCR иногда вставляет пробел внутрь номера: «CICUI 824670P».
+        // Разбираем и обычный текст, и вариант без пробелов между буквами/цифрами.
+        var compact = Regex.Replace(text, @"(?<=[A-Z0-9])\s+(?=[A-Z0-9])", "");
+        var variants = compact == text ? new[] { text } : new[] { text, compact };
+        var anchored = variants
+            .SelectMany(variant => Regex.Matches(variant,
+                @"(?<![A-Z0-9])([A-Z0-9]{9,14})\s*[-–—.•]\s*\d{2}\s*[G6]\s*\d"))
+            .SelectMany(match => CropWindows(match.Groups[1].Value)).Distinct().ToArray();
+        var tokens = variants
+            .SelectMany(variant => Regex.Matches(variant, @"(?<![A-Z0-9])[A-Z0-9]{10,14}(?![A-Z0-9])"))
+            .SelectMany(match => CropWindows(match.Value)).Distinct().ToArray();
+        foreach (var candidates in new[] { anchored, tokens })
+        {
+            var valid = candidates.Where(IsValid).Take(2).ToArray();
+            if (valid.Length > 1) return ("", []);
+            if (valid.Length == 1) return (valid[0], []);
+        }
+        return ("", anchored.Length > 0 ? anchored : tokens);
+    }
+
+    private static IEnumerable<string> CropWindows(string token)
+    {
+        if (token.EndsWith('P')) token = token[..^1];
+        if (token.Length <= 11)
+        {
+            if (token.Length >= 9 && token.Any(char.IsAsciiLetter) && token.Count(char.IsAsciiDigit) >= 5)
+                yield return token;
+            yield break;
+        }
+
+        for (var start = 0; start + 11 <= token.Length; start++)
+        {
+            var window = token.Substring(start, 11);
+            if (window.Any(char.IsAsciiLetter) && window.Count(char.IsAsciiDigit) >= 5)
+                yield return window;
+        }
+    }
+
+
     private static string Normalize(string text)
     {
         var builder = new StringBuilder(text.Length);
