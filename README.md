@@ -15,9 +15,9 @@
 
 | Файл | Размер | Для кого |
 |---|---:|---|
-| **[DocSorter-0.3.4.msi](https://github.com/Svetliak38/DocSorter/releases/download/v0.3.4-registry-beta/DocSorter-0.3.4.msi)** | 54 МБ | **рекомендуемый установщик**. Ставит в `%LOCALAPPDATA%\Programs\DocSorter`, делает ярлыки, удаляется через «Приложения». Без прав администратора |
-| [DocSorter-0.3.4-win-x64.zip](https://github.com/Svetliak38/DocSorter/releases/download/v0.3.4-registry-beta/DocSorter-0.3.4-win-x64.zip) | 65 МБ | портативная папка: распаковать и запустить `DocSorter.exe` |
-| [DocSorter-0.3.4-single.exe](https://github.com/Svetliak38/DocSorter/releases/download/v0.3.4-registry-beta/DocSorter-0.3.4-single.exe) | 69 МБ | один файл, без папки |
+| **[DocSorter-0.3.5.msi](https://github.com/Svetliak38/DocSorter/releases/download/v0.3.4-registry-beta/DocSorter-0.3.5.msi)** | 54 МБ | **рекомендуемый установщик**. Ставит в `%LOCALAPPDATA%\Programs\DocSorter`, делает ярлыки, удаляется через «Приложения». Без прав администратора |
+| [DocSorter-0.3.5-win-x64.zip](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.5-win-x64.zip) | 65 МБ | портативная папка: распаковать и запустить `DocSorter.exe` |
+| [DocSorter-0.3.5-single.exe](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.5-single.exe) | 69 МБ | один файл, без папки |
 
 Страница релиза и список изменений: **[Releases](https://github.com/Svetliak38/DocSorter/releases)**.
 
@@ -50,17 +50,17 @@
 
 ### Установщик (рекомендуется)
 
-1. Скачайте `DocSorter-0.3.4.msi`.
+1. Скачайте `DocSorter-0.3.5.msi`.
 2. Двойной щелчок → «Далее» → «Установить».
 3. Ярлык появится на рабочем столе и в меню «Пуск» → DocSorter.
 
 Тихая установка для развёртывания:
 
 ```bat
-msiexec /i DocSorter-0.3.4.msi /qn
+msiexec /i DocSorter-0.3.5.msi /qn
 ```
 
-Удаление: «Приложения» → DocSorter → «Удалить» или `msiexec /x DocSorter-0.3.4.msi /qn`.
+Удаление: «Приложения» → DocSorter → «Удалить» или `msiexec /x DocSorter-0.3.5.msi /qn`.
 
 ### Портативная версия
 
