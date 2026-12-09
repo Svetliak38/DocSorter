@@ -1,7 +1,6 @@
 using System.IO;
-using DocSorter.Core;
 
-namespace DocSorter.App.RegistryReview;
+namespace DocSorter.Core.RegistryReview;
 
 internal sealed record RegistryBatch(Evidence[] Documents, int Skipped)
 {

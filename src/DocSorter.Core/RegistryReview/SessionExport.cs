@@ -2,7 +2,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-namespace DocSorter.App.RegistryReview;
+namespace DocSorter.Core.RegistryReview;
 
 internal static class SessionExport
 {

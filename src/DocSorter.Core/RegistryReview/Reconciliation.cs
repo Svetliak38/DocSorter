@@ -1,5 +1,4 @@
 using System.IO;
-using DocSorter.Core;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -7,7 +6,7 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace DocSorter.App.RegistryReview;
+namespace DocSorter.Core.RegistryReview;
 
 internal sealed record RegistrySheet(string Name, string Part);
 internal sealed record RegistryRow(string Address, string Container, string Deal, string Existing);

@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 
+using DocSorter.Core.RegistryReview;
+
 namespace DocSorter.App.RegistryReview;
 
 public partial class RegistryReviewWindow : Window

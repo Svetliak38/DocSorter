@@ -9,6 +9,8 @@ using DocSorter.Core;
 using DocSorter.App.RegistryReview;
 using Microsoft.Win32;
 
+using DocSorter.Core.RegistryReview;
+
 namespace DocSorter.App;
 
 public partial class MainWindow : Window

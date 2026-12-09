@@ -111,6 +111,7 @@ dotnet publish src/DocSorter.App/DocSorter.App.csproj -c Release -r win-x64 ^
 
 - [docs/PROJECT.md](docs/PROJECT.md) — архитектура и устройство.
 - [docs/DOCUMENTS.md](docs/DOCUMENTS.md) — типы документов и правила.
+- [docs/CLI.md](docs/CLI.md) — заполнение реестра без окна.
 - [docs/BUILD.md](docs/BUILD.md) — сборка, тесты и релиз.
 - [CHANGELOG.md](CHANGELOG.md) — история версий.
 - English: [README.en.md](README.en.md) · 中文: [README.zh.md](README.zh.md)

@@ -5,7 +5,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace DocSorter.App.RegistryReview;
+namespace DocSorter.Core.RegistryReview;
 
 internal sealed record CellEdit(string Address, string OldValue, string NewValue, string SourceReference);
 

@@ -1,4 +1,6 @@
+using System.IO;
 using DocSorter.Core;
+using DocSorter.Core.RegistryReview;
 
 var argv = Environment.GetCommandLineArgs().Skip(1).ToList();
 
@@ -60,6 +62,58 @@ if (dumpTarget != null)
         Console.WriteLine(page.Text);
         Console.WriteLine($"[container] {ContainerValidator.Find(page.Text, dumpTarget)}");
     }
+    return 0;
+}
+
+if (argv.Contains("--registry-fill"))
+{
+    var fillInput = Option("--in");
+    var fillBook = Option("--cou");
+    if (fillInput == null || fillBook == null)
+    {
+        Console.WriteLine("Использование: DocSorter.Cli --registry-fill --in <папка> --cou <реестр.xlsx> [--sheet <лист>] [--out <папка>] [--split] [--write]");
+        return 1;
+    }
+
+    var fillOut = Option("--out") ?? Path.Combine(fillInput, "Реестр-сверка");
+    var write = argv.Contains("--write");
+    var fillRules = Option("--rules");
+    var fillPipeline = new Pipeline();
+    if (fillRules != null) fillPipeline.RulesPath = fillRules;
+    var fillResult = await fillPipeline.RunAsync(
+        new PipelineOptions(fillInput, fillOut, argv.Contains("--split"), !write,
+            fillRules, OutputMode.SortByType, null, null), null);
+
+    var batch = RegistryBatch.From(fillResult);
+    var sheets = Reconciliation.ListSheets(fillBook);
+    var sheetName = Option("--sheet");
+    var sheet = sheetName == null
+        ? sheets[0]
+        : sheets.FirstOrDefault(item => item.Name == sheetName)
+          ?? throw new InvalidOperationException($"Лист {sheetName} не найден: {string.Join(", ", sheets.Select(s => s.Name))}");
+    var rows = Reconciliation.ReadRegistry(fillBook, sheet);
+    var proposals = Reconciliation.Match(rows, batch.Documents);
+
+    Directory.CreateDirectory(fillOut);
+    var path = Path.Combine(fillOut, "proposals-fuzzy.json");
+    var json = System.Text.Json.JsonSerializer.Serialize(
+        proposals.Select(item => new
+        {
+            address = item.Row?.Address,
+            container = item.Evidence.Container,
+            number = item.Evidence.Number,
+            status = item.Status,
+            reason = item.Reason,
+            source = item.Evidence.Source,
+        }),
+        new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+    File.WriteAllText(path, json);
+
+    Console.WriteLine($"документов: {fillResult.Items.Count}, к сверке: {batch.Documents.Length}, пропущено: {batch.Skipped}");
+    Console.WriteLine($"строк реестра: {rows.Count}, лист: {sheet.Name}");
+    foreach (var status in proposals.GroupBy(item => item.Status).OrderByDescending(group => group.Count()))
+        Console.WriteLine($"  {status.Key}: {status.Count()}");
+    Console.WriteLine($"предложения: {path}");
     return 0;
 }
 
