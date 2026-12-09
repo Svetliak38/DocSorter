@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DocSorter — сортировка PDF-документов офлайн</title>
+<meta name="description" content="DocSorter разбирает пачку PDF-сканов на документы, даёт им понятные имена, раскладывает по папкам и собирает реестр Excel. Работает офлайн.">
+<style>
+  :root {
+    --bg: #0b0d10;
+    --card: #14171c;
+    --text: #e8eaed;
+    --muted: #9aa3ad;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --border: #232830;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 50% -10%, #16202e 0%, var(--bg) 55%);
+    color: var(--text);
+    font: 16px/1.55 "Segoe UI", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 56px 20px 40px; }
+  header { text-align: center; }
+  h1 { font-size: 44px; margin: 0 0 8px; letter-spacing: -0.5px; }
+  .tagline { color: var(--muted); font-size: 19px; margin: 0 auto 28px; max-width: 640px; }
+  .badge {
+    display: inline-block; padding: 4px 10px; border: 1px solid var(--border);
+    border-radius: 999px; color: var(--muted); font-size: 13px; margin-bottom: 18px;
+  }
+  .buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 26px 0 10px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 13px 22px; border-radius: 10px; font-weight: 600; font-size: 16px;
+    text-decoration: none; color: #fff; background: var(--accent);
+    transition: background .15s ease, transform .05s ease;
+  }
+  .btn:hover { background: var(--accent-hover); }
+  .btn:active { transform: translateY(1px); }
+  .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  .btn.ghost:hover { border-color: var(--accent); }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  .shot {
+    margin: 34px 0 0; border: 1px solid var(--border); border-radius: 14px;
+    overflow: hidden; background: var(--card);
+  }
+  .shot img { display: block; width: 100%; height: auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 34px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 18px 16px; }
+  .card h3 { margin: 0 0 6px; font-size: 16px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  h2 { margin: 44px 0 10px; font-size: 24px; }
+  ol, ul { color: var(--muted); padding-left: 22px; }
+  ol li, ul li { margin: 6px 0; }
+  code { background: #1b2027; border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; font-size: 14px; }
+  pre { background: #1b2027; border: 1px solid var(--border); border-radius: 10px; padding: 14px; overflow-x: auto; }
+  footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; text-align: center; }
+  a { color: #7cb0ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="badge">Windows 10 / 11 x64 · офлайн · .NET не нужен</div>
+    <h1>DocSorter</h1>
+    <p class="tagline">Разбирает пачку PDF-сканов на документы, даёт им понятные имена,
+      раскладывает по папкам и собирает реестр Excel. Документы не покидают компьютер.</p>
+
+    <div class="buttons">
+      <a class="btn" href="https://github.com/Svetliak38/DocSorter/releases/download/v0.3.4-registry-beta/DocSorter-0.3.4.msi">
+        Скачать установщик · 54 МБ
+      </a>
+      <a class="btn ghost" href="https://github.com/Svetliak38/DocSorter/releases/download/v0.3.4-registry-beta/DocSorter-0.3.4-win-x64.zip">
+        Портативная версия
+      </a>
+      <a class="btn ghost" href="https://github.com/Svetliak38/DocSorter/releases">Все релизы</a>
+    </div>
+    <p class="meta">Версия 0.3.4 beta · без прав администратора · удаляется через «Приложения»</p>
+  </header>
+
+  <div class="shot">
+    <img src="screenshot.png" alt="Окно DocSorter">
+  </div>
+
+  <h2>Что умеет</h2>
+  <div class="grid">
+    <div class="card"><h3>Комплекты</h3><p>Акт и счёт-фактура одного заказчика — в один PDF.</p></div>
+    <div class="card"><h3>Сортировка</h3><p>СМГС, ГУ-27, ГУ-2б, коносаменты, акты, счёта-фактуры — по папкам.</p></div>
+    <div class="card"><h3>Пары</h3><p>Лист и оборот, нумерация 001…, отметка «печать».</p></div>
+    <div class="card"><h3>По реестру</h3><p>Папки по собственникам контейнеров из Excel/CSV.</p></div>
+    <div class="card"><h3>Реестр Excel</h3><p>Номера и контейнеры сверяются с вашей книгой, копия и журнал.</p></div>
+    <div class="card"><h3>Офлайн</h3><p>Распознавание на компьютере: без облака, VPN и лимитов.</p></div>
+  </div>
+
+  <h2>Как запустить</h2>
+  <ol>
+    <li>Скачайте установщик <code>DocSorter-0.3.4.msi</code> и запустите его.</li>
+    <li>Ярлык появится на рабочем столе и в меню «Пуск».</li>
+    <li>Выберите папку со сканами и отдельную папку результата, нажмите «Разобрать».</li>
+  </ol>
+  <p>Тихая установка для парка машин:</p>
+  <pre>msiexec /i DocSorter-0.3.4.msi /qn</pre>
+
+  <h2>Почему офлайн</h2>
+  <p>В документах персональные данные контрагентов и коммерческие условия.
+     DocSorter не отправляет PDF ни в облако, ни на сервер: распознавание идёт
+     на вашем компьютере.</p>
+
+  <footer>
+    <a href="https://github.com/Svetliak38/DocSorter">Исходники и документация</a> ·
+    MIT · <a href="https://github.com/Svetliak38/DocSorter/releases">Releases</a>
+  </footer>
+</div>
+</body>
+</html>

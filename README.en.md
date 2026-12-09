@@ -4,6 +4,16 @@
 
 Русский: [README.md](README.md) · 中文: [README.zh.md](README.zh.md)
 
+## Download
+
+| File | Size | Notes |
+|---|---:|---|
+| **[DocSorter-0.3.4.msi](https://github.com/Svetliak38/DocSorter/releases/download/v0.3.4-registry-beta/DocSorter-0.3.4.msi)** | 54 MB | **recommended installer**, per-user, no admin rights |
+| [DocSorter-0.3.4-win-x64.zip](https://github.com/Svetliak38/DocSorter/releases/download/v0.3.4-registry-beta/DocSorter-0.3.4-win-x64.zip) | 65 MB | portable folder |
+| [DocSorter-0.3.4-single.exe](https://github.com/Svetliak38/DocSorter/releases/download/v0.3.4-registry-beta/DocSorter-0.3.4-single.exe) | 69 MB | single file |
+
+All releases: https://github.com/Svetliak38/DocSorter/releases
+
 Offline Windows tool that sorts scanned PDFs: finds document type, extracts fields,
 builds sets, creates owner folders and an Excel registry. No cloud, no internet.
 
