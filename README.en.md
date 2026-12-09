@@ -8,7 +8,7 @@
 
 | File | Size | Notes |
 |---|---:|---|
-| **[DocSorter-0.3.5.msi](https://github.com/Svetliak38/DocSorter/releases/download/v0.3.4-registry-beta/DocSorter-0.3.5.msi)** | 54 MB | **recommended installer**, per-user, no admin rights |
+| **[DocSorter-0.3.5.msi](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.5.msi)** | 54 MB | **recommended installer**, per-user, no admin rights |
 | [DocSorter-0.3.5-win-x64.zip](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.5-win-x64.zip) | 65 MB | portable folder |
 | [DocSorter-0.3.5-single.exe](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.5-single.exe) | 69 MB | single file |
 

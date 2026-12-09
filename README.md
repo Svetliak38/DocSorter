@@ -15,7 +15,7 @@
 
 | Файл | Размер | Для кого |
 |---|---:|---|
-| **[DocSorter-0.3.5.msi](https://github.com/Svetliak38/DocSorter/releases/download/v0.3.4-registry-beta/DocSorter-0.3.5.msi)** | 54 МБ | **рекомендуемый установщик**. Ставит в `%LOCALAPPDATA%\Programs\DocSorter`, делает ярлыки, удаляется через «Приложения». Без прав администратора |
+| **[DocSorter-0.3.5.msi](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.5.msi)** | 54 МБ | **рекомендуемый установщик**. Ставит в `%LOCALAPPDATA%\Programs\DocSorter`, делает ярлыки, удаляется через «Приложения». Без прав администратора |
 | [DocSorter-0.3.5-win-x64.zip](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.5-win-x64.zip) | 65 МБ | портативная папка: распаковать и запустить `DocSorter.exe` |
 | [DocSorter-0.3.5-single.exe](https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.5-single.exe) | 69 МБ | один файл, без папки |
 
