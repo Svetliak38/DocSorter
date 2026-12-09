@@ -5,113 +5,201 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DocSorter — сортировка PDF-документов офлайн</title>
 <meta name="description" content="DocSorter разбирает пачку PDF-сканов на документы, даёт им понятные имена, раскладывает по папкам и собирает реестр Excel. Работает офлайн.">
+<link rel="icon" href="data:,">
 <style>
   :root {
-    --bg: #0b0d10;
-    --card: #14171c;
-    --text: #e8eaed;
-    --muted: #9aa3ad;
-    --accent: #3b82f6;
-    --accent-hover: #2563eb;
-    --border: #232830;
+    color-scheme: dark;
+    --bg: #14171a;
+    --surface: #1c2024;
+    --line: #343a40;
+    --text: #f0f2f4;
+    --muted: #aeb8c2;
+    --accent: #a4cdf5;
+    --accent-hover: #c3dffb;
+    --mono: "Cascadia Mono", Consolas, monospace;
   }
+
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    background: radial-gradient(1200px 600px at 50% -10%, #16202e 0%, var(--bg) 55%);
+    background: var(--bg);
     color: var(--text);
-    font: 16px/1.55 "Segoe UI", system-ui, -apple-system, sans-serif;
-    min-height: 100vh;
+    font: 16px/1.6 "Segoe UI", system-ui, sans-serif;
   }
-  .wrap { max-width: 860px; margin: 0 auto; padding: 56px 20px 40px; }
-  header { text-align: center; }
-  h1 { font-size: 44px; margin: 0 0 8px; letter-spacing: -0.5px; }
-  .tagline { color: var(--muted); font-size: 19px; margin: 0 auto 28px; max-width: 640px; }
-  .badge {
-    display: inline-block; padding: 4px 10px; border: 1px solid var(--border);
-    border-radius: 999px; color: var(--muted); font-size: 13px; margin-bottom: 18px;
+
+  a { color: var(--accent); text-underline-offset: .22em; }
+  a:hover { color: var(--accent-hover); }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+  .wrap { max-width: 1200px; margin-inline: auto; padding-inline: clamp(20px, 5vw, 64px); }
+  .site-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 64px;
+    border-bottom: 1px solid var(--line);
   }
-  .buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 26px 0 10px; }
-  .btn {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 13px 22px; border-radius: 10px; font-weight: 600; font-size: 16px;
-    text-decoration: none; color: #fff; background: var(--accent);
-    transition: background .15s ease, transform .05s ease;
+  .wordmark { font-weight: 650; }
+  .site-header a { color: var(--muted); font-size: 14px; }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr);
+    gap: clamp(28px, 5vw, 64px);
+    align-items: center;
+    padding-block: clamp(40px, 7vw, 88px);
   }
-  .btn:hover { background: var(--accent-hover); }
-  .btn:active { transform: translateY(1px); }
-  .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
-  .btn.ghost:hover { border-color: var(--accent); }
-  .meta { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  .release {
+    margin: 0 0 16px;
+    color: var(--accent);
+    font: 13px/1.6 var(--mono);
+  }
+  h1, h2, h3 { margin: 0; line-height: 1.14; }
+  h1 { font-size: clamp(36px, 4.7vw, 64px); font-weight: 650; letter-spacing: -.038em; }
+  .tagline { max-width: 44ch; margin: 20px 0 24px; color: var(--muted); font-size: 17px; }
+  .download {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 8px 16px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #14171a;
+    font-weight: 650;
+    text-decoration: none;
+  }
+  .download:hover { background: var(--accent-hover); color: #14171a; }
+  .alternatives { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0 0; font-size: 14px; }
+  .meta { margin: 16px 0 0; color: var(--muted); font-size: 13px; }
+
   .shot {
-    margin: 34px 0 0; border: 1px solid var(--border); border-radius: 14px;
-    overflow: hidden; background: var(--card);
+    margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
   }
   .shot img { display: block; width: 100%; height: auto; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 34px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 18px 16px; }
-  .card h3 { margin: 0 0 6px; font-size: 16px; }
-  .card p { margin: 0; color: var(--muted); font-size: 14px; }
-  h2 { margin: 44px 0 10px; font-size: 24px; }
-  ol, ul { color: var(--muted); padding-left: 22px; }
-  ol li, ul li { margin: 6px 0; }
-  code { background: #1b2027; border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; font-size: 14px; }
-  pre { background: #1b2027; border: 1px solid var(--border); border-radius: 10px; padding: 14px; overflow-x: auto; }
-  footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; text-align: center; }
-  a { color: #7cb0ff; }
+  .shot figcaption {
+    padding: 8px 12px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font: 12px/1.6 var(--mono);
+  }
+
+  .section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 24px 40px;
+    padding-block: clamp(32px, 5vw, 56px);
+    border-top: 1px solid var(--line);
+  }
+  h2 { font-size: clamp(26px, 3vw, 36px); font-weight: 650; letter-spacing: -.02em; }
+  .capabilities { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+  .capability { padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 16px; font-weight: 650; }
+  .capability p, .section p, li { color: var(--muted); }
+  .capability p { margin: 8px 0 0; }
+  .section ol { margin: 0 0 20px; padding-left: 24px; }
+  .section li + li { margin-top: 8px; }
+  .section p { margin: 0; max-width: 62ch; }
+  code { font-family: var(--mono); font-size: .88em; overflow-wrap: anywhere; }
+  pre {
+    max-width: 100%;
+    margin: 8px 0 0;
+    padding: 12px 16px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    white-space: pre-wrap;
+  }
+  .site-footer {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    padding-block: 20px 32px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .site-footer p { margin: 0; }
+  .site-footer a { color: inherit; }
+
+  @media (max-width: 800px) {
+    .hero, .section { grid-template-columns: minmax(0, 1fr); }
+    .tagline { max-width: 54ch; }
+  }
+  @media (max-width: 440px) {
+    .capabilities { grid-template-columns: minmax(0, 1fr); }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <div class="badge">Windows 10 / 11 x64 · офлайн · .NET не нужен</div>
-    <h1>DocSorter</h1>
-    <p class="tagline">Разбирает пачку PDF-сканов на документы, даёт им понятные имена,
-      раскладывает по папкам и собирает реестр Excel. Документы не покидают компьютер.</p>
-
-    <div class="buttons">
-      <a class="btn" href="https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.6.msi">
-        Скачать установщик · 54 МБ
-      </a>
-      <a class="btn ghost" href="https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.6-win-x64.zip">
-        Портативная версия
-      </a>
-      <a class="btn ghost" href="https://github.com/Svetliak38/DocSorter/releases">Все релизы</a>
-    </div>
-    <p class="meta">Версия 0.3.6 · без прав администратора · удаляется через «Приложения»</p>
+  <header class="site-header">
+    <span class="wordmark">DocSorter</span>
+    <a href="https://github.com/Svetliak38/DocSorter/releases">Все релизы</a>
   </header>
 
-  <div class="shot">
-    <img src="screenshot.png" alt="Окно DocSorter">
-  </div>
+  <main>
+    <section class="hero" aria-labelledby="page-title">
+      <div>
+        <p class="release">0.3.6 · Windows 10 / 11 x64</p>
+        <h1 id="page-title">Разберите PDF-сканы офлайн</h1>
+        <p class="tagline">DocSorter разделит пачку сканов на документы, даст им понятные имена,
+          разложит по папкам и соберёт реестр Excel.</p>
+        <a class="download" href="https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.6.msi">Скачать установщик MSI</a>
+        <p class="alternatives">
+          <a href="https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.6-win-x64.zip">Портативная версия ZIP</a>
+          <a href="https://github.com/Svetliak38/DocSorter/releases/latest/download/DocSorter-0.3.6-single.exe">Один EXE</a>
+        </p>
+        <p class="meta">Без прав администратора · .NET не нужен</p>
+      </div>
+      <figure class="shot">
+        <img src="screenshot.png" width="1180" height="760" alt="Окно DocSorter с настройками разбора и таблицей результатов">
+        <figcaption>Рабочее окно DocSorter</figcaption>
+      </figure>
+    </section>
 
-  <h2>Что умеет</h2>
-  <div class="grid">
-    <div class="card"><h3>Комплекты</h3><p>Акт и счёт-фактура одного заказчика — в один PDF.</p></div>
-    <div class="card"><h3>Сортировка</h3><p>СМГС, ГУ-27, ГУ-2б, коносаменты, акты, счёта-фактуры — по папкам.</p></div>
-    <div class="card"><h3>Пары</h3><p>Лист и оборот, нумерация 001…, отметка «печать».</p></div>
-    <div class="card"><h3>По реестру</h3><p>Папки по собственникам контейнеров из Excel/CSV.</p></div>
-    <div class="card"><h3>Реестр Excel</h3><p>Номера и контейнеры сверяются с вашей книгой, копия и журнал.</p></div>
-    <div class="card"><h3>Офлайн</h3><p>Распознавание на компьютере: без облака, VPN и лимитов.</p></div>
-  </div>
+    <section class="section" aria-labelledby="capabilities-title">
+      <h2 id="capabilities-title">Что умеет</h2>
+      <div class="capabilities">
+        <div class="capability"><h3>Комплекты</h3><p>Объединяет акт и счёт-фактуру одного заказчика в один PDF.</p></div>
+        <div class="capability"><h3>Сортировка</h3><p>Раскладывает СМГС, ГУ-27, ГУ-2б, коносаменты, акты и счета-фактуры по папкам.</p></div>
+        <div class="capability"><h3>Пары</h3><p>Собирает лист и оборот, нумерует пары и отмечает наличие печати.</p></div>
+        <div class="capability"><h3>По реестру</h3><p>Создаёт папки по собственникам контейнеров из Excel или CSV.</p></div>
+        <div class="capability"><h3>Реестр Excel</h3><p>Сверяет номера и контейнеры с вашей книгой, сохраняет копию и журнал.</p></div>
+        <div class="capability"><h3>Офлайн</h3><p>Распознаёт документы на компьютере без облака, VPN и лимитов сервиса.</p></div>
+      </div>
+    </section>
 
-  <h2>Как запустить</h2>
-  <ol>
-    <li>Скачайте установщик <code>DocSorter-0.3.6.msi</code> и запустите его.</li>
-    <li>Ярлык появится на рабочем столе и в меню «Пуск».</li>
-    <li>Выберите папку со сканами и отдельную папку результата, нажмите «Разобрать».</li>
-  </ol>
-  <p>Тихая установка для парка машин:</p>
-  <pre>msiexec /i DocSorter-0.3.6.msi /qn</pre>
+    <section class="section" aria-labelledby="start-title">
+      <h2 id="start-title">Как запустить</h2>
+      <div>
+        <ol>
+          <li>Запустите скачанный установщик <code>DocSorter-0.3.6.msi</code>.</li>
+          <li>Откройте DocSorter с рабочего стола или из меню «Пуск».</li>
+          <li>Выберите папку со сканами и отдельную папку результата. Нажмите «Разобрать».</li>
+        </ol>
+        <p>Удалить программу можно через «Приложения» в Windows.</p>
+        <p style="margin-top: 16px">Тихая установка для парка машин</p>
+        <pre><code>msiexec /i DocSorter-0.3.6.msi /qn</code></pre>
+      </div>
+    </section>
 
-  <h2>Почему офлайн</h2>
-  <p>В документах персональные данные контрагентов и коммерческие условия.
-     DocSorter не отправляет PDF ни в облако, ни на сервер: распознавание идёт
-     на вашем компьютере.</p>
+    <section class="section" aria-labelledby="offline-title">
+      <h2 id="offline-title">Почему офлайн</h2>
+      <p>Документы с данными контрагентов и коммерческими условиями остаются на вашем
+        компьютере. DocSorter распознаёт PDF локально.</p>
+    </section>
+  </main>
 
-  <footer>
-    <a href="https://github.com/Svetliak38/DocSorter">Исходники и документация</a> ·
-    MIT · <a href="https://github.com/Svetliak38/DocSorter/releases">Releases</a>
+  <footer class="site-footer">
+    <p><a href="https://github.com/Svetliak38/DocSorter">Исходники и документация</a> · MIT</p>
+    <p><a href="https://github.com/heydamir/unslop">Дизайн-аудит: unslop by Damir Sokolovsky (CC BY 4.0)</a></p>
   </footer>
 </div>
 </body>
